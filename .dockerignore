@@ -1,0 +1,9 @@
+# Files Docker does not need to send when building the image.
+.git/
+.venv/
+__pycache__/
+.pytest_cache/
+*.db
+.env
+CLAUDE.md
+.claude/

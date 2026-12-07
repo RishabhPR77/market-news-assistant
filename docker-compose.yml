@@ -1,0 +1,23 @@
+# One command starts both the news feed and our service:
+#   docker compose up --build
+name: market-news-assistant
+
+services:
+  # The provided news feed, unchanged. It needs only the standard library,
+  # so it runs on the plain Python image with the feed/ folder mounted read-only.
+  feed:
+    image: python:3.12-slim
+    working_dir: /feed
+    volumes:
+      - ./feed:/feed:ro
+    command: ["python", "-u", "server.py"]
+    ports:
+      - "9000:9000"
+
+  # Our service, built from the Dockerfile in this folder.
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    depends_on:
+      - feed
