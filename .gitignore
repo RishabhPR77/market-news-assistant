@@ -3,3 +3,7 @@ __pycache__/
 .venv/
 .pytest_cache/
 *.db
+
+# Local AI assistant files, not part of the submission
+CLAUDE.md
+.claude/
