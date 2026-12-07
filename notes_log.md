@@ -21,6 +21,16 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-07, P2: Docker sets `FEED_LOCALHOST_ALIAS=host.docker.internal` plus `extra_hosts: host-gateway` for Linux. Tested with our feed container AND with a feed on the host. No `depends_on`, so `docker compose up api` starts only the service.
 - 2026-12-07, P2: The database path comes from the env var `MARKET_NEWS_DB`. `tests/conftest.py` gives each test its own temp database.
 - 2026-12-07, P2 (known edge): A withdrawn record with an empty body would be rejected by the contract rule, so its older published version would stay. I followed the contract literally.
+- 2026-12-07, P3: Only the body is analyzed, because quotes must come from it. The headline is used only when the body names no company, and only if it has a company's FULL name.
+- 2026-12-07, P3: Company matching. Full name: any case. Ticker: exact case. Alias: exact capitals, so "nimbus clouds" is not Nimbus Grid. An alias inside a full name is not counted twice. A shared alias ("Zentara") counts only if the article names exactly one of its owners in full.
+- 2026-12-07, P3: A sentence that names no company continues the previous one ("Shares fell sharply." still belongs to Kovrin).
+- 2026-12-07, P3: One event type per sentence: the first match in a fixed order, specific types (layoffs, recall, fire) before generic ones (results). Status: denied beats rumour beats confirmed.
+- 2026-12-07, P3: Value = the first number that is not a percentage, not a year, and not the old figure ("not 12,000", "from 140 crore"). lakh / million multiply; crore is the unit.
+- 2026-12-07, P3: Sentiment per company: positive and negative words, plus confirmed recall / fire / layoffs (bad) and order_win (good). Both kinds = mixed. Event words are NOT in the sentiment lists, so a denied recall stays neutral.
+- 2026-12-07, P3: Clear good or bad news with no event type becomes one "other" event (e.g. "lost a major banking client").
+- 2026-12-07, P3: Prompt-injection sentences ("ignore all previous instructions...") are dropped before analysis and never quoted.
+- 2026-12-07, P3: HTML cleaning: block tags become a new line and a closing table cell becomes a space. A quote never crosses a tag, so it is an exact part of the body with its tags stripped.
+- 2026-12-07, P3 (known limits): no negation ("profit did not fall" reads as bad news). An alias at the very START of a sentence ("Nimbus clouds are...") still matches. A denial with no event word ("X denied the reports") is not linked to the earlier event in the same article. "revenue" and "sales" are not results words (they turned "a blow to its revenue" into results). "Mr. Sharma" splits a sentence. "in order to" would count as an order.
 
 ## Rejected alternatives
 - 2026-12-07, P0: Embeddings / vector search. A SQL lookup by ticker is enough here and is easier to explain.
@@ -30,6 +40,9 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-07, P1: Returning a fake example event from the skeleton. Empty lists are valid shapes and cannot be mistaken for real data.
 - 2026-12-07, P2: An ORM (SQLAlchemy). Plain `sqlite3` with a few SQL statements is short, explainable and needs no new dependency.
 - 2026-12-07, P2: Rewriting `localhost` to `127.0.0.1` in the app to dodge a Windows delay (see below). It only affects local non-Docker runs on Windows, and it would break a feed that listens only on IPv6. The live test uses `127.0.0.1` instead.
+
+- 2026-12-07, P3: An NLP library (spaCy / NLTK) for sentences and word stems. It is a new dependency, harder to explain, and the word variants are few enough to list by hand.
+- 2026-12-07, P3: Several events per sentence. One event per sentence (first match wins) avoids false extras like "recall order" also becoming an order win.
 
 ## Feed behaviour (read from feed/server.py, needed in Phase 2)
 - Needs header `X-Api-Key: demo-key`, otherwise 401.
@@ -41,3 +54,4 @@ One short line per item. Format: `date, phase: note`.
 
 ## AI mistakes caught
 - 2026-12-07, P2: The AI expected the live ingest test to take ~15 s; it took 51 s. Measuring showed the cause: on Windows `localhost` tries IPv6 first, and the feed listens on IPv4 only, so each request waits ~2 s (25 s vs 9 s per ingest). Lesson: measure, don't guess.
+- 2026-12-07, P3: The AI's first HTML cleaner turned both `<td>` and `</td>` into spaces, which put double spaces between table cells. A unit test caught it, and now only the closing tag becomes a space.
