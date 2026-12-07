@@ -14,6 +14,10 @@ Then, in a second terminal, run the public check:
 python samples/check.py
 ```
 
+To use your own feed on port 9000 instead of ours, start only the service with
+`docker compose up --build api`. Inside Docker the service sends `localhost` feed
+addresses to the host machine, so `{"feed_url": "http://localhost:9000"}` still works.
+
 Without Docker (Python 3.12), use three terminals:
 
 ```bash

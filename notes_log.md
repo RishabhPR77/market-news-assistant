@@ -10,7 +10,17 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-07, P1: `value` is typed `int | float | None` so 21000 is sent as `21000`, not `21000.0`.
 - 2026-12-07, P1: `feed_url` defaults to `http://localhost:9000` if missing, so a bare `/ingest` call does not fail with 422.
 - 2026-12-07, P1: The feed runs in compose on the plain `python:3.12-slim` image with `./feed` mounted read-only, so it is never copied or edited.
-- 2026-12-07, P1 (to do in P2): In Docker, `localhost:9000` from the caller means the container itself (tested: ConnectError; `feed:9000` and `host.docker.internal:9000` work). Plan: when an env var is set, swap `localhost` in `feed_url` for `host.docker.internal`. That works for our compose feed and for a grader's own feed on the host.
+- 2026-12-07, P1 (done in P2, see below): In Docker, `localhost:9000` from the caller means the container itself (tested: ConnectError; `feed:9000` and `host.docker.internal:9000` work). Plan: when an env var is set, swap `localhost` in `feed_url` for `host.docker.internal`. That works for our compose feed and for a grader's own feed on the host.
+
+- 2026-12-07, P2: Fetch the whole feed first, then write everything in ONE transaction. A feed that fails halfway leaves the database unchanged.
+- 2026-12-07, P2: Retries, up to 8 attempts per request. 429 waits for `Retry-After` (at most 30 s). 500, timeouts and broken JSON back off 0.5, 1, 2, 4, 8 s. Other 4xx (401, 404) fail at once, because retrying cannot fix them.
+- 2026-12-07, P2: The timeout grows per attempt (5, 10, 20, 30 s), so a feed that is slow on every request still gets read, not only one that is slow once.
+- 2026-12-07, P2: "Highest version wins" is enforced twice: in Python within one ingest, and in the SQL upsert (`WHERE excluded.version > articles.version`) across ingests.
+- 2026-12-07, P2: Validation is per record. If v2 of an id is invalid, a valid v1 stays. Rejected ids are de-duplicated (pages overlap) and sorted. An invalid record with no id is only logged, since it cannot be named.
+- 2026-12-07, P2: A missing or unreadable `version` counts as 0. Any `status` other than "withdrawn" counts as published (the contract has only these two).
+- 2026-12-07, P2: Docker sets `FEED_LOCALHOST_ALIAS=host.docker.internal` plus `extra_hosts: host-gateway` for Linux. Tested with our feed container AND with a feed on the host. No `depends_on`, so `docker compose up api` starts only the service.
+- 2026-12-07, P2: The database path comes from the env var `MARKET_NEWS_DB`. `tests/conftest.py` gives each test its own temp database.
+- 2026-12-07, P2 (known edge): A withdrawn record with an empty body would be rejected by the contract rule, so its older published version would stay. I followed the contract literally.
 
 ## Rejected alternatives
 - 2026-12-07, P0: Embeddings / vector search. A SQL lookup by ticker is enough here and is easier to explain.
@@ -18,6 +28,8 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-07, P1: `network_mode: host` for the service. On Windows and Mac Docker Desktop it needs a manual setting, so it is not reliable for graders.
 - 2026-12-07, P1: `network_mode: "service:feed"` (share the feed's network). It breaks if graders run their own feed instead of ours.
 - 2026-12-07, P1: Returning a fake example event from the skeleton. Empty lists are valid shapes and cannot be mistaken for real data.
+- 2026-12-07, P2: An ORM (SQLAlchemy). Plain `sqlite3` with a few SQL statements is short, explainable and needs no new dependency.
+- 2026-12-07, P2: Rewriting `localhost` to `127.0.0.1` in the app to dodge a Windows delay (see below). It only affects local non-Docker runs on Windows, and it would break a feed that listens only on IPv6. The live test uses `127.0.0.1` instead.
 
 ## Feed behaviour (read from feed/server.py, needed in Phase 2)
 - Needs header `X-Api-Key: demo-key`, otherwise 401.
@@ -28,4 +40,4 @@ One short line per item. Format: `date, phase: note`.
 - n019 contains a prompt-injection sentence. Article text is data, never instructions.
 
 ## AI mistakes caught
-- (none yet)
+- 2026-12-07, P2: The AI expected the live ingest test to take ~15 s; it took 51 s. Measuring showed the cause: on Windows `localhost` tries IPv6 first, and the feed listens on IPv4 only, so each request waits ~2 s (25 s vs 9 s per ingest). Lesson: measure, don't guess.

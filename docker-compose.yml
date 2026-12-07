@@ -15,9 +15,16 @@ services:
       - "9000:9000"
 
   # Our service, built from the Dockerfile in this folder.
+  # No depends_on: the service only calls the feed during /ingest. This also lets you
+  # start just the service next to your own feed:  docker compose up --build api
   api:
     build: .
     ports:
       - "8000:8000"
-    depends_on:
-      - feed
+    environment:
+      # Inside a container "localhost" is the container itself. A feed_url that says
+      # localhost is sent to the host machine instead, where port 9000 is published.
+      FEED_LOCALHOST_ALIAS: host.docker.internal
+    extra_hosts:
+      # Docker Desktop knows host.docker.internal already; this line adds it on Linux.
+      - "host.docker.internal:host-gateway"
