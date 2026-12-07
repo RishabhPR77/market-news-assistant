@@ -1,5 +1,36 @@
 # Market News Assistant: engineering assignment
 
+## How to run this submission
+
+One command starts the news feed (port 9000) and the service (port 8000):
+
+```bash
+docker compose up --build
+```
+
+Then, in a second terminal, run the public check:
+
+```bash
+python samples/check.py
+```
+
+Without Docker (Python 3.12), use three terminals:
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate             # Windows. On macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+python feed/server.py              # terminal 1: the feed on port 9000
+uvicorn app.main:app --port 8000   # terminal 2: the service on port 8000
+python samples/check.py            # terminal 3: the check
+```
+
+Run the tests with `python -m pytest`.
+
+---
+
+*The original assignment brief follows.*
+
 Build a backend that reads company news from an unreliable feed, turns it into trustworthy
 events and sentiment, and answers whatever a user types. All companies and news are fictional.
 
