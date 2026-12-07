@@ -1,12 +1,18 @@
-"""Phase 1 tests: every endpoint answers with the exact field names from API_CONTRACT.md."""
+"""Endpoint tests: every endpoint answers with the exact field names from API_CONTRACT.md.
+
+The feed itself is replaced by a fake here; tests/test_ingest_live.py uses the real one.
+"""
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from app.main import app
+import app.main
+from app.feed_client import FeedError
+from app.ingest import IngestResult
+from app.main import app as fastapi_app
 from app.schemas import TimelineEvent
 
-client = TestClient(app)
+client = TestClient(fastapi_app)
 
 
 def test_reset_returns_ok() -> None:
@@ -16,20 +22,45 @@ def test_reset_returns_ok() -> None:
     assert response.json() == {"status": "ok"}
 
 
-def test_ingest_returns_stored_and_rejected() -> None:
+def test_ingest_returns_stored_and_rejected(monkeypatch) -> None:
     """POST /ingest answers with exactly the keys "stored" and "rejected"."""
-    response = client.post("/ingest", json={"feed_url": "http://localhost:9000"})
+    used_urls = []
+
+    def fake_ingest_feed(feed_url: str) -> IngestResult:
+        used_urls.append(feed_url)
+        return IngestResult(stored=3, rejected=["x2"])
+
+    monkeypatch.setattr(app.main, "ingest_feed", fake_ingest_feed)
+    response = client.post("/ingest", json={"feed_url": "http://feed.example:1234"})
     assert response.status_code == 200
-    body = response.json()
-    assert set(body) == {"stored", "rejected"}
-    assert isinstance(body["stored"], int)
-    assert isinstance(body["rejected"], list)
+    assert response.json() == {"stored": 3, "rejected": ["x2"]}
+    assert used_urls == ["http://feed.example:1234"]
 
 
-def test_ingest_works_without_feed_url() -> None:
-    """A missing feed_url falls back to the default instead of a 422 error."""
+def test_ingest_works_without_feed_url(monkeypatch) -> None:
+    """A missing feed_url falls back to the contract's default instead of a 422 error."""
+    used_urls = []
+
+    def fake_ingest_feed(feed_url: str) -> IngestResult:
+        used_urls.append(feed_url)
+        return IngestResult(stored=0, rejected=[])
+
+    monkeypatch.setattr(app.main, "ingest_feed", fake_ingest_feed)
     response = client.post("/ingest", json={})
     assert response.status_code == 200
+    assert used_urls == ["http://localhost:9000"]
+
+
+def test_ingest_reports_502_when_feed_stays_broken(monkeypatch) -> None:
+    """If the feed fails even after all retries, /ingest answers 502 with the reason."""
+
+    def broken_ingest_feed(feed_url: str) -> IngestResult:
+        raise FeedError("Feed still failing after 8 attempts")
+
+    monkeypatch.setattr(app.main, "ingest_feed", broken_ingest_feed)
+    response = client.post("/ingest", json={"feed_url": "http://localhost:9000"})
+    assert response.status_code == 502
+    assert "still failing" in response.json()["detail"]
 
 
 def test_timeline_shape() -> None:
