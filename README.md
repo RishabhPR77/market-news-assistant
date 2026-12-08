@@ -116,6 +116,28 @@ Rules mode is the default and the most predictable: the same input always gives 
 with no network and no cost. On the sample feed both modes give the same key facts: Kovrin's one
 recall of 21000, the denied Nimbus acquisition, Nimbus's deal of 165 and no Sahyadri order.
 
+## Bonus: real news from GDELT
+
+Optional, and not part of the scored contract. By default `POST /ingest` reads the feed, exactly
+as before. When the body says `"source": "gdelt"` and lists companies, the service instead asks
+[GDELT DOC 2.0](https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/) (free, no key) for recent
+English articles that name each company. It stores them through the same validation, analyzer
+and endpoints as feed articles. Example body:
+
+```json
+{"source": "gdelt", "companies": [{"ticker": "TATAMOTORS", "name": "Tata Motors", "aliases": []}]}
+```
+
+Send it from the `/docs` page, or with curl:
+
+```bash
+curl -X POST localhost:8000/ingest -H "Content-Type: application/json" -d "{\"source\": \"gdelt\", \"companies\": [{\"ticker\": \"TATAMOTORS\", \"name\": \"Tata Motors\", \"aliases\": []}]}"
+```
+
+Then `GET /companies/TATAMOTORS/timeline`, `/sentiment` and the chat work as usual. GDELT gives
+headlines only and allows one request every 5 seconds, so each company takes at least 5 seconds.
+`NOTES.md` (section 6) lists the limits.
+
 ## Tests and evaluation
 
 ```bash
@@ -185,6 +207,7 @@ POST /chat --> chat.py: pending delete? -> safety -> resolve.py (which companies
 | `app/main.py` | The five endpoints from `API_CONTRACT.md` |
 | `app/schemas.py` | Request and response shapes, with the allowed values |
 | `app/feed_client.py` | Reading the feed: pagination and retries |
+| `app/gdelt_client.py` | Bonus only: real headlines from GDELT, as feed-format records |
 | `app/ingest.py` | Validation, newest version, storing |
 | `app/db.py` | SQLite tables and queries |
 | `app/text.py` | Small text helpers (HTML cleaning, sentences, word matching, numbers) |
@@ -196,7 +219,8 @@ POST /chat --> chat.py: pending delete? -> safety -> resolve.py (which companies
 | `app/replies.py` | Reply texts |
 | `app/rules.py` | **Every keyword list**, in one place |
 
-Company names and aliases always come from the feed (`GET /v1/companies`). No sample company,
+Company names and aliases always come from the feed (`GET /v1/companies`), or for the GDELT bonus
+from the request. No sample company,
 ticker or article is written into the logic. Dependencies: FastAPI, uvicorn, httpx and pytest.
 Everything else is the Python standard library.
 

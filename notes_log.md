@@ -75,6 +75,7 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-08, after P9: Layoffs also match a cut word (cut, cuts, cutting, slash) plus a job word (jobs, staff, employees, workers) anywhere in one sentence, so "will cut 1,200 jobs" is layoffs with value 1200, while "cut prices" is not. Whole words only, so "slashed" or "workforce" are not covered.
 - 2026-12-08, after P9: "profit up", "revenue up" and "sales up" are positive phrases; "up" alone stays neutral ("set up"). It must come right after the word, so eval e007 ("net profit of ₹96 crore ..., up 40%") still fails, and the eval stays at 60/69.
 - 2026-12-08, after P9: The brief moved from the bottom of README.md into ASSIGNMENT.md (unchanged, as in the first commit); README.md now starts with a short "For reviewers" section and a test badge. GitHub Actions runs pytest on every push and pull request (Python 3.12, no API key; the live ingest test starts feed/server.py itself).
+- 2026-12-08, after P9: Bonus GDELT source in `app/gdelt_client.py`, used only for {"source": "gdelt", "companies": [...]}. Each result becomes a normal feed record (title as headline and body, id "g" + hash of the URL) and goes through the same validation, storage and analyzer. A 5 s wait before every request (backoff 10 s, 15 s); tests use a saved sample answer in tests/fixtures, so CI stays offline.
 
 ## Rejected alternatives
 - 2026-12-07, P0: Embeddings / vector search. A SQL lookup by ticker is enough here and is easier to explain.
