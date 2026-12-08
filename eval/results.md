@@ -18,7 +18,7 @@ Data: `eval/eval_feed.json`, written by us for this evaluation (made-up companie
 
 Ingest with analysis: 0.0 s.
 
-Chat latency (in-process, no network): average 9.3 ms, slowest 13.5 ms per message. The chat never calls the LLM, so a chat message costs 0 in both modes.
+Chat latency (in-process, no network): average 8.9 ms, slowest 11.8 ms per message. The chat never calls the LLM, so a chat message costs 0 in both modes.
 
 ## Failures
 

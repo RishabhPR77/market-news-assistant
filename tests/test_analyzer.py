@@ -137,6 +137,45 @@ def test_wording_found_by_the_eval(body: str, event: list) -> None:
     assert [[e.event_type, e.status, e.value] for e in finding.events] == [event]
 
 
+@pytest.mark.parametrize("body, event", [
+    ("Bolt Motors said the takeover reports are false.", ["acquisition", "denied", None]),
+    ("Bolt Motors called the takeover story fake.", ["acquisition", "denied", None]),
+    ("Bolt Motors said the takeover report is incorrect.", ["acquisition", "denied", None]),
+    ("Bolt Motors said the takeover report is not correct.", ["acquisition", "denied", None]),
+    ("Bolt Motors denied reports of a takeover.", ["acquisition", "denied", None]),
+    # A correction that calls the OLD figure incorrect fixes the number; it is not a denial.
+    ("Correction: the Bolt Motors recall covers 21,000 bikes; the earlier figure of 12,000 was "
+     "incorrect.", ["recall", "confirmed", 21000]),
+])
+def test_new_denial_words(body: str, event: list) -> None:
+    """false, fake, incorrect, not correct and denied reports make an event denied."""
+    finding = facts(body)["BOLT"]
+    assert [[e.event_type, e.status, e.value] for e in finding.events] == [event]
+
+
+@pytest.mark.parametrize("body, events", [
+    ("Bolt Motors will cut 1,200 jobs at its main plant.", [["layoffs", "confirmed", 1200]]),
+    ("Bolt Motors is cutting 300 workers.", [["layoffs", "confirmed", 300]]),
+    ("Bolt Motors will slash 450 staff.", [["layoffs", "confirmed", 450]]),
+    ("Bolt Motors cut prices on two models.", []),  # a cut word without a job word
+])
+def test_cut_word_with_job_word_is_layoffs(body: str, events: list) -> None:
+    """A cut word and a job word in one sentence are layoffs, even with a number between them."""
+    finding = facts(body)["BOLT"]
+    assert [[e.event_type, e.status, e.value] for e in finding.events] == events
+
+
+@pytest.mark.parametrize("body, sentiment", [
+    ("Bolt Motors reported sales up 18% in November.", "positive"),
+    ("Bolt Motors said revenue up 9% helped its shares.", "positive"),
+    ("Bolt Motors net profit up 12% this year.", "positive"),
+    ("Bolt Motors set up a new office.", "neutral"),  # "up" alone is not good news
+])
+def test_up_after_profit_revenue_or_sales_is_good_news(body: str, sentiment: str) -> None:
+    """'up' counts as good news only right after profit, revenue or sales."""
+    assert facts(body)["BOLT"].sentiment == sentiment
+
+
 # ---------- Part 2: every sample article on its own ----------
 
 SAMPLE = json.loads((Path(__file__).resolve().parent.parent / "feed" / "data.json").read_text(encoding="utf-8"))

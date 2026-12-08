@@ -18,6 +18,8 @@ from app.rules import (
     DENIAL_WORDS,
     EVENT_KEYWORDS,
     EVENT_SENTIMENT,
+    LAYOFF_CUT_WORDS,
+    LAYOFF_JOB_WORDS,
     NEGATIVE_WORDS,
     POSITIVE_WORDS,
     PROMPT_INJECTION_MARKERS,
@@ -167,7 +169,10 @@ def full_names_in(text: str, companies: list[dict]) -> set[str]:
 # ---------- classifying one sentence ----------
 
 def find_event_type(sentence: str) -> str | None:
-    """The first event type (in EVENT_KEYWORDS order) whose keywords appear in the sentence."""
+    """The first event type (in EVENT_KEYWORDS order) whose keywords appear in the sentence.
+    A cut word plus a job word anywhere in the sentence is also layoffs ("will cut 1,200 jobs")."""
+    if contains_any(sentence, LAYOFF_CUT_WORDS) and contains_any(sentence, LAYOFF_JOB_WORDS):
+        return "layoffs"  # layoffs is first in EVENT_KEYWORDS too, so the order rule still holds
     for event_type, keywords in EVENT_KEYWORDS.items():
         if contains_any(sentence, keywords):
             return event_type
@@ -175,8 +180,9 @@ def find_event_type(sentence: str) -> str | None:
 
 
 def find_status(sentence: str) -> str:
-    """denied beats rumour beats confirmed ("denied that it is in talks" is a denial)."""
-    if contains_any(sentence, DENIAL_WORDS):
+    """denied beats rumour beats confirmed ("denied that it is in talks" is a denial).
+    A correction is never a denial: "the earlier figure was incorrect" fixes a number."""
+    if contains_any(sentence, DENIAL_WORDS) and not contains_any(sentence, CORRECTION_WORDS):
         return "denied"
     if contains_any(sentence, RUMOUR_WORDS):
         return "rumour"

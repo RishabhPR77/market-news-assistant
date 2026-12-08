@@ -34,11 +34,16 @@ EVENT_KEYWORDS: dict[str, list[str]] = {
     ],
 }
 
+# Layoffs also match when a sentence has a cut word AND a job word anywhere in it, even with
+# a number in between: "will cut 1,200 jobs", "is cutting 300 workers".
+LAYOFF_CUT_WORDS = ["cut", "cuts", "cutting", "slash"]
+LAYOFF_JOB_WORDS = ["jobs", "staff", "employees", "workers"]
+
 # Event status. A denial beats a rumour; with neither, the event is confirmed.
 DENIAL_WORDS = [
     "denied", "denies", "deny", "denying", "baseless", "no truth", "not true", "untrue",
     "refuted", "refutes", "dismissed the report", "no plans to", "ruled out", "rules out",
-    "rule out", "inkar", "inkaar",
+    "rule out", "false", "fake", "incorrect", "not correct", "denied reports", "inkar", "inkaar",
 ]
 RUMOUR_WORDS = [
     "in talks", "people familiar", "familiar with the matter", "sources said",
@@ -73,6 +78,8 @@ POSITIVE_WORDS = [
     "gain", "gains", "gained", "growth", "grew", "strong", "stronger", "boost", "boosts",
     "win", "wins", "won", "approval", "approved", "healthy", "beat", "beats", "upgrade",
     "upgraded", "expansion", "expands", "bags", "bagged",
+    # "up" counts only right after these words: alone it is too common ("set up", "up to").
+    "profit up", "revenue up", "sales up",
     "badha", "badhkar", "uchhal", "mazboot", "tezi",
 ]
 NEGATIVE_WORDS = [
