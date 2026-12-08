@@ -32,7 +32,8 @@ curl -X POST localhost:8000/chat -H "Content-Type: application/json" -d "{\"sess
 ```
 
 An ingest of the sample feed takes about 10–20 seconds, because the feed rate-limits requests and
-injects errors, slow pages and broken JSON on purpose.
+injects errors, slow pages and broken JSON on purpose. Without Docker on Windows it can take about
+50 seconds, because `localhost` tries IPv6 first and the feed listens on IPv4 only.
 
 **Your own feed:** to use your own feed on port 9000 instead of ours, start only the service
 with `docker compose up --build api`. Inside Docker the service sends `localhost` feed

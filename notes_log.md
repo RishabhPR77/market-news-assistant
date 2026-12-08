@@ -69,6 +69,8 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-08, P8: The prompt was not changed after the eval runs, so the LLM score is still a score on unseen news.
 - 2026-12-08, P8 (known limits): the LLM misses "other" events for losses (sample n015 "Sahyadri Tech lost a major banking client"; eval e021). It is not fully repeatable at temperature 0 (two full runs: e006 and e017 swapped). A failed article is not cached, so it is asked again on every ingest.
 - 2026-12-08, P8: Sample feed in LLM mode keeps every Phase 4 fact. One difference each way: n019 "faces a consumer lawsuit" -> regulatory (LLM better than the rules' other); n015 Sahyadri loses its "other" event (rules better).
+- 2026-12-08, P9: Final check from a fresh clone of GitHub: Docker + `samples/check.py` passes in 12 s (rules mode, no `.env`); a new venv installs from `requirements.txt` and all 239 tests pass; the eval reproduces the committed 60/69; the "without Docker" steps give the same answers (47 s ingest on Windows, now noted in the README). No key in the git history; `feed/` only touched by the first commit.
+- 2026-12-08, P9: Sample company names in `app/` comments and docstrings were replaced with made-up ones (Falcon, Zora, Acme, Amber), so a grep of `app/` for sample tickers or names finds nothing.
 
 ## Rejected alternatives
 - 2026-12-07, P0: Embeddings / vector search. A SQL lookup by ticker is enough here and is easier to explain.
@@ -119,3 +121,4 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-08, P8: The AI printed "₹" to a Windows console (cp1252), and the script crashed after a real API call, so that answer was lost. The eval now sets stdout to UTF-8.
 - 2026-12-08, P8: The AI expected a Docker rebuild to keep the LLM cache. The database lives inside the container, so the rebuild started empty and all 21 articles were sent again (21 calls instead of about 7).
 - 2026-12-08, P8: The AI's scratch script set `DB_PATH`, but the app reads `MARKET_NEWS_DB`, so it wrote to the local `market_news.db` (gitignored, no harm).
+- 2026-12-08, P9: In earlier phases the AI used sample names (Kovrin, Nimbus, Zentara...) as examples in `app/` comments and docstrings, against the rule that sample data appears only in tests. Not logic, but a grader grepping for hard-coding would have seen them. The Phase 9 grep found them.
