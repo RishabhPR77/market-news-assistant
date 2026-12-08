@@ -156,7 +156,7 @@ def load_articles(connection: sqlite3.Connection) -> list[dict]:
 
 
 def find_ticker(connection: sqlite3.Connection, ticker: str) -> str | None:
-    """The stored ticker that matches, ignoring case ("kovm" finds "KOVM"), or None if unknown."""
+    """The stored ticker that matches, ignoring case ("falc" finds "FALC"), or None if unknown."""
     row = connection.execute(
         "SELECT ticker FROM companies WHERE ticker = ? COLLATE NOCASE", (ticker.strip(),)
     ).fetchone()

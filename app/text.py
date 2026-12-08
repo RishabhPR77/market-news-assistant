@@ -56,7 +56,7 @@ def split_sentences(text: str) -> list[str]:
 
 def normalize_message(message: str) -> str:
     """A chat message in a simple form for matching: lowercase, no apostrophes, punctuation
-    turned into spaces, single spaces. "What's up with Kovrin?!" -> "whats up with kovrin"."""
+    turned into spaces, single spaces. "What's up with Falcon?!" -> "whats up with falcon"."""
     text = message.lower().replace("'", "").replace("’", "")
     text = re.sub(r"[^a-z0-9]+", " ", text)
     return " ".join(text.split())

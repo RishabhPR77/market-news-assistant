@@ -66,7 +66,7 @@ class CompanyFinding:
 # ---------- finding companies ----------
 
 def whole_word_pattern(name: str) -> str:
-    """A regex that matches `name` only as whole words ("Kovrin" but not "Kovrinx")."""
+    """A regex that matches `name` only as whole words ("Falcon" but not "Falconry")."""
     return r"(?<!\w)" + re.escape(name) + r"(?!\w)"
 
 
@@ -80,9 +80,9 @@ def find_names(sentence: str, companies: list[dict]) -> tuple[set[str], set[str]
 
     Returns (tickers named for certain, aliases found):
     - a full company name (any case) or a ticker (exact case) names that company for certain;
-    - an alias must match with its exact capitals ("Nimbus", not "nimbus clouds"), and it is
-      only searched in text that is not already part of a full name ("Zentara" inside
-      "Zentara Foods" does not count again). An alias may belong to several companies.
+    - an alias must match with its exact capitals ("Amber", not "amber alert"), and it is
+      only searched in text that is not already part of a full name ("Acme" inside
+      "Acme Foods" does not count again). An alias may belong to several companies.
     """
     certain: set[str] = set()
     remaining = sentence
@@ -104,7 +104,7 @@ def find_names(sentence: str, companies: list[dict]) -> tuple[set[str], set[str]
 
 
 def owners_of_aliases(companies: list[dict]) -> dict[str, list[str]]:
-    """Map each alias to every ticker that uses it ("Zentara" -> two companies)."""
+    """Map each alias to every ticker that uses it ("Acme" -> Acme Foods and Acme Finance)."""
     owners: dict[str, list[str]] = {}
     for company in companies:
         for alias in company["aliases"]:
@@ -127,7 +127,7 @@ def companies_per_sentence(sentences: list[str], headline: str, companies: list[
 
     A sentence that names no company continues the one before it ("Shares fell sharply.").
     If the body names no company at all, a company named IN FULL in the headline is used
-    for the whole body. Full name only, so a headline like "Nimbus clouds..." is not enough.
+    for the whole body. Full name only, so a headline like "Amber alert..." is not enough.
     """
     mentions = [find_names(sentence, companies) for sentence in sentences]
     named_in_article: set[str] = set()

@@ -1,10 +1,10 @@
 """Which companies a chat message is about.
 
-Order of checks, on the normalized message ("what happened to kovrin"):
+Order of checks, on the normalized message ("what happened to falcon"):
 1. a full company name or a ticker, exactly;
-2. a "key word": an alias or the first word of a name ("kovrin", "zentara"), exactly;
-3. a key word with a small typo ("kovrn"), using difflib from the standard library;
-4. a key word shared by several companies ("zentara") is settled by a distinguishing word
+2. a "key word": an alias or the first word of a name ("falcon", "acme"), exactly;
+3. a key word with a small typo ("falcn"), using difflib from the standard library;
+4. a key word shared by several companies ("acme") is settled by a distinguishing word
    of one name ("foods"), or by the companies this session talked about; otherwise it is
    reported as ambiguous so the chat can ask.
 Leftover words that are not filler, intent or company words suggest a company we do not
@@ -19,7 +19,7 @@ from app.rules import CHAT_FILLER_WORDS, INTENT_KEYWORDS
 from app.text import contains_phrase, normalize_message
 
 TYPO_CUTOFF = 0.8  # how similar a word must be to a company word (1.0 = identical)
-MIN_TYPO_WORD_LENGTH = 4  # shorter words are too easy to confuse ("orlen" vs "or")
+MIN_TYPO_WORD_LENGTH = 4  # shorter words are too easy to confuse ("ace" would look like a typo of "acme")
 
 def build_non_name_words() -> set[str]:
     """Words that never name a company: filler words plus every single-word intent keyword."""
@@ -65,7 +65,7 @@ def key_words(companies: list[dict]) -> dict[str, list[str]]:
 
 def distinctive_words(ticker: str, candidates: list[str], companies: list[dict]) -> set[str]:
     """Words of this company's name that no other candidate's name has
-    ("foods" for Zentara Foods when the other candidate is Zentara Finance)."""
+    ("foods" for Acme Foods when the other candidate is Acme Finance)."""
     names = {c["ticker"]: set(normalize_message(c["name"]).split()) for c in companies}
     others = set()
     for other in candidates:
@@ -150,7 +150,7 @@ def resolve_companies(
         else:
             candidates = group
 
-    # A reply to "Did you mean Zentara Foods or Zentara Finance?", such as "foods".
+    # A reply to "Did you mean Acme Foods or Acme Finance?", such as "foods".
     if not tickers and not candidates and clarify_candidates:
         picked = pick_candidate(clarify_candidates, words, companies, [])
         if picked:

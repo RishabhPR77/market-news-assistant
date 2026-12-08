@@ -46,7 +46,7 @@ class Session:
     """What one chat session remembers between messages (stored as JSON in SQLite)."""
 
     last_tickers: list[str] = field(default_factory=list)  # for "and is it good or bad?"
-    last_intent: str | None = None  # for "and Nimbus?"
+    last_intent: str | None = None  # for "and Zora?"
     pending_delete: list[str] = field(default_factory=list)  # waiting for yes / no
     clarify_candidates: list[str] = field(default_factory=list)  # we asked "which one?"
     clarify_intent: str | None = None  # what the user wanted when we asked
@@ -89,7 +89,7 @@ def is_yes(text: str) -> bool:
 
 
 def confirms_delete(text: str, message: str, companies: list[dict], pending: list[str]) -> bool:
-    """A clear yes that names no OTHER company. "ok, what about Nimbus?" starts with "ok",
+    """A clear yes that names no OTHER company. "ok, what about Zora?" starts with "ok",
     but it is a new question, so it must not delete the pending company."""
     if not is_yes(text):
         return False
@@ -149,7 +149,7 @@ def answer(message: str, session: Session, connection: sqlite3.Connection) -> Ch
     session.clarify_candidates, session.clarify_intent = [], None
     intent = detect_intent(text)
 
-    if found.candidates:  # e.g. "Zentara" = Zentara Foods or Zentara Finance
+    if found.candidates:  # e.g. "Acme" = Acme Foods or Acme Finance
         session.clarify_candidates = found.candidates
         session.clarify_intent = intent
         if found.tickers:
@@ -170,11 +170,11 @@ def answer(message: str, session: Session, connection: sqlite3.Connection) -> Ch
         if asked_intent:
             intent = asked_intent  # the answer to our "which one?" question
         elif session.last_intent in FOLLOW_UP_INTENTS:
-            intent = session.last_intent  # "and Nimbus?"
+            intent = session.last_intent  # "and Zora?"
         else:
             intent = "timeline"
     if intent == "compare" and len(tickers) < 2:
-        tickers = [t for t in session.last_tickers if t not in tickers] + tickers  # "compare it with Nimbus"
+        tickers = [t for t in session.last_tickers if t not in tickers] + tickers  # "compare it with Zora"
         if len(tickers) < 2:
             return respond("clarify", tickers, "Which companies should I compare? " + coverage_text(companies))
     if intent != "delete" and len(tickers) >= 2:

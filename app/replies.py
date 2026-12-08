@@ -6,7 +6,7 @@ quote that the analyzer already took from the body.
 
 
 def label(company: dict) -> str:
-    """'Kovrin Motors (KOVM)'."""
+    """'Falcon Motors (FALC)'."""
     return f"{company['name']} ({company['ticker']})"
 
 
@@ -100,7 +100,7 @@ def compare_reply(entries: list[tuple[dict, list[dict], list[dict]]]) -> tuple[s
 
 
 def names(tickers: list[str], companies_by_ticker: dict[str, dict]) -> str:
-    """'Kovrin Motors (KOVM) and Nimbus Grid (NIMG)'."""
+    """'Falcon Motors (FALC) and Zora Steel (ZORA)'."""
     labels = [label(companies_by_ticker[t]) if t in companies_by_ticker else t for t in tickers]
     return " and ".join(labels)
 
