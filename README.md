@@ -12,6 +12,10 @@ docker compose up --build
 
 Then `python samples/check.py` runs the public check. No API key is needed.
 
+To try it by hand, open FastAPI's interactive API page at http://localhost:8000/docs. Every
+endpoint, including `/chat`, can be tried there in the browser. Run `POST /ingest` first, so there
+is data to ask about.
+
 | Mode | Score on our own evaluation set |
 |---|---|
 | Rules (the default, no key) | **60 / 69** |
