@@ -5,20 +5,24 @@ Short answers to the five questions in the brief. Every number here was measured
 
 ## 1. Three decisions, and what I rejected
 
-### Decision 1: rules first, no LLM in the core path
+### Decision 1: rules first; the LLM is optional and only reads articles
 All understanding is keyword rules in one file (`app/rules.py`) plus small, testable functions.
 - **Why:** the service must work with no key, and scoring is automatic, so the same input should
   always give the same output. Rules cost nothing and answer in milliseconds. And I can explain
   every decision the system makes, which matters for the interview.
 - **Rejected:**
   - **LLM-first extraction.** It costs money and time per article, gives different answers on
-    different runs, and its output would need checking anyway.
+    different runs, and its output would need checking anyway. The optional LLM mode (section 2)
+    later measured all three: about 2 s and $0.0005 per article, one eval case that changed
+    between two runs, and answers that our checks reject.
   - **Embeddings / vector search.** The contract only ever asks about one ticker, so a SQL lookup
     by ticker is all the "retrieval" needed.
   - **spaCy / NLTK.** Another dependency to install and explain, for a few word forms I can list
     by hand.
 - **Price paid:** wording the lists don't cover is missed. The first eval run scored 50 / 69 on
   news the rules were not written from.
+- **Later:** an optional LLM mode replaces only the analyzer, one article at a time, and only when
+  its answer passes our checks. Everything else stays rules (section 2).
 
 ### Decision 2: rebuild all events from scratch after every ingest; endpoints only read
 After the articles are stored, all events and sentiment rows are deleted and built again from
@@ -53,27 +57,57 @@ a company.
 
 ## 2. When the LLM is called, and when it is not
 
-**In this version: never.** Rules mode is the only mode. It needs no key, scores 60 / 69 on our
-eval, and is therefore the mode that scores best. `GEMINI_API_KEY` / `OPENAI_API_KEY` are not
-read.
+**Rules mode (no key, the default): never.** **LLM mode** (`GEMINI_API_KEY` or `OPENAI_API_KEY`
+is set): only to read articles during `/ingest`.
 
-Where an LLM **would** help, taken from the eval failures:
-- one sentence with two companies and opposite news ("X won an order, while Y lost a contract")
-- the meaning of words ("bad loans rose" is bad news)
-- synonyms in chat ("the finance company" = Kshitij Finserv)
-- wording that no list covers
+**When it is called:**
+- once per new published article version. The checked answer is cached in SQLite by article id,
+  version and model, so the next ingest does not ask again. Withdrawn articles are never sent.
+- before the database write transaction, so no lock is held while waiting for the network
+- for at most 60 s per ingest. A free-tier key is rate limited, and a client may wait only 120 s
+  for `/ingest` (`samples/check.py` does). Articles left over are read by the rules now and by
+  the LLM on a later ingest.
 
-Where an LLM should **never** decide, even if added:
-- refusing investment advice, and the delete confirmation (the rules decide; a model reading
-  untrusted text could be talked into anything)
-- numbers and quotes (a quote must be an exact part of the body, and a value must appear in its
-  sentence, or the LLM's answer is thrown away and the rules' answer is used)
-- merging, corrections and denials (deterministic code, so the timeline never changes between
-  runs)
+**What it is sent:** the company list from the feed, and the article's sentences, numbered.
+Prompt-injection sentences are removed first, and the instructions say the article is untrusted.
 
-If I add one, it would be called once per new article at ingest time, with its output checked as
-above and the rules as a fallback. It would not be called per chat message, so chat stays
-milliseconds and free.
+**The LLM chooses, our code checks and copies.** The answer is used only if every check passes;
+otherwise the rules read that article:
+- the JSON has the exact shape (Gemini is sent the JSON schema)
+- each ticker is in the company list, and that company is really named in the article
+- event type, status and sentiment are allowed values, at most one event per type
+- the quote is a sentence **number**, and our code copies that sentence, so a quote is always exact
+- the value's words must be in the article, and the rules' own `find_value` turns them into the
+  number ("2 lakh" -> 200000). Answers like "18%" or "two weeks" are rejected.
+
+**When it is NOT called, even in LLM mode:**
+- the chat: intent, company matching and replies (so chat stays milliseconds and free)
+- refusing investment advice and confirming deletes (a model that reads untrusted text must never
+  decide these)
+- merging, corrections and denials (deterministic code, so the same articles always give the
+  same timeline)
+
+**What it changed** (our eval, measured):
+
+| | Rules | LLM |
+|---|---|---|
+| Article cases | 16 / 20 | 17 / 20 |
+| Timelines | 7 / 9 | 8 / 9 |
+| Chat (rules in both modes) | 36 / 39 | 36 / 39 |
+| **All** | **60 / 69** | **62 / 69** |
+
+- **Better:** the meaning of words ("bad loans rose" is bad news; "up 40%" is good news), and no
+  false event for a company that is only mentioned beside a rival's news.
+- **Worse:** it once chose a table row ("Net profit ₹75 crore") as the quote, and it called a
+  denial ("no plans to ...") positive news.
+- **Both fail** "X won an order, while Y lost a contract", in different ways: the rules give
+  both companies the same news; the LLM gives Y no event.
+- **Not fully repeatable:** two full runs both scored 62 / 69, but one article case passed in one
+  run and failed in the other, even at temperature 0.
+
+So LLM mode scores best, by a small margin. Rules mode stays the default: it is free, needs no
+network, and always gives the same answer. I did not change the prompt after the eval runs, so
+the LLM's score is still a score on unseen news.
 
 ## 3. One case where an AI tool was wrong
 
@@ -99,6 +133,13 @@ Other AI mistakes we caught (all in `notes_log.md`):
   6.7 s at 1 lakh articles. The scale check found it.
 - **It guessed instead of measuring.** It guessed a live test would take 15 s; it took 51 s.
   On Windows `localhost` tries IPv6 first, and that costs about 2 s per request.
+- **It trusted the prompt for the answer's shape.** The first real Gemini call answered with a
+  bare list instead of `{"companies": [...]}`. Our shape check rejected it, so nothing wrong was
+  stored. The fix was to send Gemini the JSON schema.
+- **It forgot the client's timeout.** With a free-tier key, the first LLM-mode ingest of the
+  sample feed took 132 s, because of rate-limit waits. But `samples/check.py` waits only 120 s for
+  `/ingest`. Running the check found it. Now the LLM gets at most 60 s per ingest, and the check
+  passed in 56 s.
 
 ## 4. What breaks at 1 lakh articles
 
@@ -142,7 +183,11 @@ What breaks, roughly in the order you would hit it:
      code removed repeated article ids by checking a list, which gets slower with every id
      (quadratic). It now uses a set, and the same message takes 22 ms.
    - *Fix:* show the latest few events and cap `article_ids`.
-6. **Smaller problems:**
+6. **LLM mode** (computed from the measured 2 s and $0.0005 per article): 1 lakh articles
+   one at a time is about 55 hours of calls and about $50 on the paid tier, once. With the 60 s
+   limit per ingest, a free-tier key would need thousands of ingests to read them all.
+   - *Fix:* a background job that sends articles in parallel, up to the provider's rate limit.
+7. **Smaller problems:**
    - no index on `events.ticker`
    - company matching loops over every company for every sentence (fine for 10 companies, slow
      for 5,000)
@@ -153,13 +198,19 @@ fast.
 
 ## 5. Cost and latency per message
 
-- **Cost: 0.** Rules mode makes no API call.
+- **Cost per chat message: 0 in both modes.** The chat never calls the LLM.
 - **Latency on the sample data:**
-  - **in-process** (the eval runner, 39 messages): about 7 ms on average and 11 ms at the slowest
+  - **in-process** (the eval runner, 39 messages): about 9 ms on average and 14 ms at the slowest
   - **over HTTP to the Docker container** (50 messages, sample data): 5.3 ms on average,
     4.1 ms median, 43 ms at the slowest
 - **Latency with more stored news** (most-covered company): 10 ms at 1,000 articles, 7 ms at
   10,000 and 22 ms at 1 lakh. The reply size grows much faster: 4.5 KB to 425 KB (section 4).
-- **With an LLM per message** it would add one network call (typically hundreds of milliseconds
-  to a few seconds) plus a per-token price. That is why the plan in section 2 keeps the LLM out
-  of the chat path.
+- **With an LLM per message** it would add one network call (about 2 s with the model we use)
+  plus a per-token price. That is why the LLM stays out of the chat path (section 2).
+- **LLM mode costs per article, at ingest, once** (measured with `gemini-3.5-flash-lite`):
+  - about 570 input and 135 output tokens, and about 2 s per article
+  - on the paid tier ($0.30 per 1M input tokens, $2.50 per 1M output tokens) that is about
+    **$0.0005 per article version** (computed); on the free tier it is free but rate limited (in
+    our runs Gemini started answering 429 after about 15 quick calls)
+  - the sample feed's first ingest takes about 50–60 s instead of 10–20 s; later ingests reuse
+    the cached answers

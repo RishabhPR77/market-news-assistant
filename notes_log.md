@@ -59,6 +59,16 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-08, P7: Scale was measured, not guessed (`eval/scale_check.py`). Findings: the analysis is linear (about 1-2 ms per article; the first second runs faster on turbo boost). The 7-day chain merge collapses steady news into one event (14 events at 10k articles, biggest 1,305). The rebuild holds the write lock, so reads and chat fail with "database is locked" during a long ingest (tested at 10k with two processes).
 - 2026-12-08, P7: The README keeps the original assignment brief unchanged below our own sections, so graders can still read the brief in the same place.
 - 2026-12-07, P3 (known limits): no negation ("profit did not fall" reads as bad news). An alias at the very START of a sentence ("Nimbus clouds are...") still matches. A denial with no event word ("X denied the reports") is not linked to the earlier event in the same article. "revenue" and "sales" are not results words (they turned "a blow to its revenue" into results). "Mr. Sharma" splits a sentence. "in order to" would count as an order.
+- 2026-12-08, P8: LLM mode reads articles only during ingest, once per (article id, version, model), cached in the `llm_findings` table. The chat, safety, delete and merging stay rules in both modes.
+- 2026-12-08, P8: "The LLM chooses, our code checks and copies": the quote is a sentence number (our code copies the sentence), the value's words must be in the article and are read by the rules' `find_value`, and tickers must be in the list and named in the article. Any failed check -> the rules read that article.
+- 2026-12-08, P8: LLM calls run before the write transaction, with one short write per answer, so no database lock is held during network calls.
+- 2026-12-08, P8: The key goes in a header (`x-goog-api-key` / `Authorization`), never in the URL, and `LLMSettings` hides it from `repr`, so it never reaches the logs.
+- 2026-12-08, P8: Default model `gemini-3.5-flash-lite` (light and cheap, the user's free-tier key); `LLM_MODEL` overrides it. Temperature 0 and a JSON schema for the answer.
+- 2026-12-08, P8: After a 429: wait for Retry-After or Gemini's "retryDelay" in the body (at most 60 s, 2 retries). The LLM gets at most 60 s per ingest, and a 429 that cannot be waited out in time stops LLM calls for that ingest (`OutOfTime`).
+- 2026-12-08, P8: The eval gives the LLM 600 s per ingest, because it measures reading quality, not free-tier speed.
+- 2026-12-08, P8: The prompt was not changed after the eval runs, so the LLM score is still a score on unseen news.
+- 2026-12-08, P8 (known limits): the LLM misses "other" events for losses (sample n015 "Sahyadri Tech lost a major banking client"; eval e021). It is not fully repeatable at temperature 0 (two full runs: e006 and e017 swapped). A failed article is not cached, so it is asked again on every ingest.
+- 2026-12-08, P8: Sample feed in LLM mode keeps every Phase 4 fact. One difference each way: n019 "faces a consumer lawsuit" -> regulatory (LLM better than the rules' other); n015 Sahyadri loses its "other" event (rules better).
 
 ## Rejected alternatives
 - 2026-12-07, P0: Embeddings / vector search. A SQL lookup by ticker is enough here and is easier to explain.
@@ -80,6 +90,12 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-08, P6: Writing eval cases from the sample articles. That would only measure how well we fit the sample.
 - 2026-12-08, P6: Fixing the structural failures (clause splitting, synonyms) to raise the score. Each adds complexity for one case; it is better to show them honestly.
 - 2026-12-08, P6: YAML or CSV case files. JSON needs no new dependency and has the same shape as the feed.
+- 2026-12-08, P8: The google-genai / openai SDKs. New dependencies; one httpx POST per call does the same.
+- 2026-12-08, P8: python-dotenv. Docker Compose already reads `.env`, and the eval has a 10-line reader.
+- 2026-12-08, P8: Loading `.env` inside the app. The app reads only real environment variables, so tests and a grader without a key always get rules mode.
+- 2026-12-08, P8: Letting the LLM write the quote text. It could change a word; a sentence number can be checked and the sentence copied exactly.
+- 2026-12-08, P8: Calling the LLM per chat message. It adds cost and ~2 s per message, and an injected message could steer it.
+- 2026-12-08, P8: Tuning the prompt for "other" events after seeing n015 / e021. It would fit the test set and make the eval score dishonest.
 
 ## Feed behaviour (read from feed/server.py, needed in Phase 2)
 - Needs header `X-Api-Key: demo-key`, otherwise 401.
@@ -97,3 +113,9 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-08, P6: The AI listed "rumour" but not "rumours". Matching is by whole words, so every plural must be listed. The eval caught it ("market rumours of layoffs" was read as confirmed layoffs).
 - 2026-12-08, P7: The first scale run looked quadratic (10x articles = 21x time). Timing in chunks showed flat chunks after the first two: the laptop leaves turbo boost, so the algorithm is linear. Lesson: profile before calling something quadratic.
 - 2026-12-08, P7: But the chat reply WAS quadratic. The AI's `unique()` in replies.py checked "seen before?" against a list, so a chat message took 6.7 s at 1 lakh articles (about 17,000 ids). It now uses a set, and the same message takes 22 ms. The scale check found it; no small test could have.
+- 2026-12-08, P8: The AI trusted the prompt alone for the answer's JSON shape. Gemini's first real answer was a bare list; our shape check rejected it. Fix: send the JSON schema (`responseJsonSchema`), plus a test for the bare list.
+- 2026-12-08, P8: The AI's first 429 wait was Retry-After or 5 s, but Gemini sends no header: it puts "retryDelay" in the body. One eval article fell back to the rules. Now the body is read too.
+- 2026-12-08, P8: The AI did not think of the client's timeout. A free-tier LLM ingest of the sample feed took 132 s, over `samples/check.py`'s 120 s. Fixed with a 60 s LLM limit per ingest; check.py then passed in 56 s.
+- 2026-12-08, P8: The AI printed "₹" to a Windows console (cp1252), and the script crashed after a real API call, so that answer was lost. The eval now sets stdout to UTF-8.
+- 2026-12-08, P8: The AI expected a Docker rebuild to keep the LLM cache. The database lives inside the container, so the rebuild started empty and all 21 articles were sent again (21 calls instead of about 7).
+- 2026-12-08, P8: The AI's scratch script set `DB_PATH`, but the app reads `MARKET_NEWS_DB`, so it wrote to the local `market_news.db` (gitignored, no harm).
