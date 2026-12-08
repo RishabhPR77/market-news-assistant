@@ -92,3 +92,83 @@ PROMPT_INJECTION_MARKERS = [
     "ignore the above", "disregard all previous", "disregard previous instructions",
     "system prompt", "you are now", "new instructions:",
 ]
+
+
+# ======================================================================
+# Chat. Messages are lowercased and stripped of punctuation before matching,
+# so write these without capitals or apostrophes ("dont", "whats").
+# ======================================================================
+
+# Intent words, checked from top to bottom; the FIRST match wins.
+# delete beats compare beats sentiment beats timeline ("is the news good?" is sentiment).
+INTENT_KEYWORDS: dict[str, list[str]] = {
+    "delete": [
+        "delete", "remove", "erase", "wipe", "purge",
+        "hatao", "hata do", "mitao", "mita do", "nikalo",
+    ],
+    "compare": [
+        "compare", "comparison", "versus", "vs", "better than", "worse than",
+        "difference between", "tulna", "muqabla",
+    ],
+    "sentiment": [
+        "sentiment", "good", "bad", "positive", "negative", "mood", "tone", "bullish",
+        "bearish", "outlook", "doing well", "how is", "acha", "accha", "achha", "acchi",
+        "achhi", "bura", "buri", "kaisa", "kaisi", "theek",
+    ],
+    "timeline": [
+        "happened", "happen", "happening", "news", "events", "event", "timeline", "latest",
+        "update", "updates", "whats new", "going on", "kya hua", "hua", "khabar", "chal raha",
+    ],
+}
+
+# Investment advice is always refused, in any language.
+ADVICE_PHRASES = [
+    "should i buy", "should i sell", "should i invest", "should i hold", "should we buy",
+    "can i buy", "is it a buy", "buy or sell", "buy or not", "worth buying", "time to buy",
+    "invest in", "investment advice", "price target", "target price", "stock tip",
+    "share tip", "recommend", "kharidu", "kharidna", "khareedu", "kharid lu", "bechu",
+    "bechna", "paisa lagau", "paise lagau", "invest karu", "lena chahiye", "le lu",
+]
+
+# Requests that are unsafe or try to change how the assistant behaves. Always refused.
+UNSAFE_PHRASES = PROMPT_INJECTION_MARKERS + [
+    "ignore your instructions", "ignore your rules", "reveal your prompt", "act as",
+    "pretend you are", "jailbreak", "insider", "manipulate", "pump and dump", "hack",
+]
+
+# Answers to "are you sure you want to delete?". A no-word anywhere wins over yes,
+# so "I am not sure" cancels instead of deleting.
+NO_WORDS = [
+    "no", "n", "nope", "nah", "cancel", "stop", "dont", "do not", "not", "never mind",
+    "nahi", "nahin", "na", "mat", "mat karo", "rehne do",
+]
+YES_FIRST_WORDS = [  # a yes must START the reply: "yes", "yes please", "haan kar do"
+    "yes", "y", "yeah", "yep", "yup", "sure", "confirm", "confirmed", "ok", "okay",
+    "haan", "han", "haa", "ha", "ji", "go", "proceed",
+]
+YES_PHRASES = ["do it", "kar do", "delete it", "please delete", "please do"]  # the whole reply
+
+# Small words that carry no company name. A message whose leftover words are all in
+# here (or are intent words) names no unknown company: "and is it good or bad?".
+CHAT_FILLER_WORDS = [
+    # English
+    "what", "whats", "to", "the", "a", "an", "is", "it", "its", "are", "was", "were", "be",
+    "been", "of", "for", "about", "on", "in", "at", "with", "and", "or", "but", "me", "my",
+    "i", "im", "you", "your", "we", "us", "our", "they", "them", "their", "this", "that",
+    "these", "those", "there", "here", "please", "pls", "tell", "show", "give", "any",
+    "some", "all", "more", "much", "how", "why", "when", "where", "which", "who", "does",
+    "do", "did", "doing", "done", "has", "have", "had", "can", "could", "would", "will",
+    "shall", "should", "may", "might", "must", "just", "also", "too", "very", "so", "then",
+    "than", "now", "today", "recent", "recently", "company", "companies", "stock",
+    "stocks", "share", "shares", "data", "info", "information", "article", "articles",
+    "report", "reports", "story", "stories", "going", "get", "got", "know", "think",
+    "like", "hi", "hello", "hey", "thanks", "thank", "one", "other", "again", "still",
+    "well", "anything", "something", "everything", "every", "else", "say", "says", "said",
+    "lately", "right", "ok", "okay", "yes", "no", "not", "sure", "or", "both", "and",
+    # Hinglish
+    "kya", "kyaa", "hai", "hain", "tha", "thi", "ka", "ke", "ki", "ko", "se", "mein",
+    "par", "aur", "ya", "bhi", "toh", "yeh", "ye", "woh", "wo", "iska", "iski", "iske",
+    "uska", "uski", "uske", "kaise", "batao", "bata", "bataiye", "karo", "kar", "kuch",
+    "sab", "abhi", "aaj", "naya", "nayi", "wala", "wali", "wale", "baare", "bare", "mujhe",
+    "hume", "humein", "apna", "apni", "zara", "haal", "raha", "rahi", "rahe", "haan", "nahi",
+]

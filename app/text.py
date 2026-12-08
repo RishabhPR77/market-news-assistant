@@ -53,6 +53,14 @@ def split_sentences(text: str) -> list[str]:
     return sentences
 
 
+def normalize_message(message: str) -> str:
+    """A chat message in a simple form for matching: lowercase, no apostrophes, punctuation
+    turned into spaces, single spaces. "What's up with Kovrin?!" -> "whats up with kovrin"."""
+    text = message.lower().replace("'", "").replace("’", "")
+    text = re.sub(r"[^a-z0-9]+", " ", text)
+    return " ".join(text.split())
+
+
 def contains_phrase(text: str, phrase: str) -> bool:
     """True if the phrase appears in the text as whole words, ignoring case and extra spaces."""
     normalized = " ".join(text.lower().split())
