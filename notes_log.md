@@ -50,6 +50,12 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-08, P5: `refuse` still lists the companies it found, because the contract example for "Should I buy Nimbus Grid shares?" shows NIMG.
 - 2026-12-08, P5: Messages are cut to 1000 characters, and replies never copy user text, so a hostile message cannot be echoed or slow us down.
 - 2026-12-08, P5 (known limits): no negation in intent ("not the timeline, the sentiment" reads as timeline). "nimbus clouds" in chat still means Nimbus Grid (case-insensitive matching). "ok, tell me a joke" while a delete is pending still counts as yes (it names no other company). Hinglish is a fixed word list, so unusual spellings can be missed.
+- 2026-12-08, P6: The eval has its own made-up feed (9 companies, 27 records), not the sample. The scoring uses different data, so testing on the sample would only show how well we fit the sample.
+- 2026-12-08, P6: Four parts: ingest (rejected ids), article (the analyzer on ONE article), timeline (the endpoints after merging), chat (every message counts). Articles and timelines are separate, so a reading bug and a merging bug are not confused.
+- 2026-12-08, P6: The runner calls the app in-process (TestClient + a temporary database). One command, no Docker or feed needed, and the real database is never touched.
+- 2026-12-08, P6: The eval checks quotes with its OWN simple tag stripper (regex + unescape, spaces ignored), not the app's cleaner, so a cleaner bug cannot hide itself.
+- 2026-12-08, P6: The first-run score was recorded BEFORE any fix: 50/69. Then only words were added to rules.py, each with a unit test: 60/69. The 9 left are design limits, each with a written reason. The first run is the fairer estimate for unseen news.
+- 2026-12-08, P6: Measured chat latency in rules mode: about 7 ms per message in-process, cost 0.
 - 2026-12-07, P3 (known limits): no negation ("profit did not fall" reads as bad news). An alias at the very START of a sentence ("Nimbus clouds are...") still matches. A denial with no event word ("X denied the reports") is not linked to the earlier event in the same article. "revenue" and "sales" are not results words (they turned "a blow to its revenue" into results). "Mr. Sharma" splits a sentence. "in order to" would count as an order.
 
 ## Rejected alternatives
@@ -69,6 +75,9 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-08, P5: Keeping sessions in a Python dict. It is simpler, but it is lost on restart and does not work with more than one worker.
 - 2026-12-08, P5: "forget" as a delete word. "forget it" usually means "never mind", and deleting by mistake is the worst error here.
 - 2026-12-08, P5: A fuzzy-matching library (rapidfuzz). It is a new dependency; stdlib `difflib` is enough for short names.
+- 2026-12-08, P6: Writing eval cases from the sample articles. That would only measure how well we fit the sample.
+- 2026-12-08, P6: Fixing the structural failures (clause splitting, synonyms) to raise the score. Each adds complexity for one case; it is better to show them honestly.
+- 2026-12-08, P6: YAML or CSV case files. JSON needs no new dependency and has the same shape as the feed.
 
 ## Feed behaviour (read from feed/server.py, needed in Phase 2)
 - Needs header `X-Api-Key: demo-key`, otherwise 401.
@@ -82,3 +91,5 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-07, P2: The AI expected the live ingest test to take ~15 s; it took 51 s. Measuring showed the cause: on Windows `localhost` tries IPv6 first, and the feed listens on IPv4 only, so each request waits ~2 s (25 s vs 9 s per ingest). Lesson: measure, don't guess.
 - 2026-12-07, P3: The AI's first HTML cleaner turned both `<td>` and `</td>` into spaces, which put double spaces between table cells. A unit test caught it, and now only the closing tag becomes a space.
 - 2026-12-08, P5: The AI's first yes-rule only looked at the first word, so "ok, what about Nimbus?" during a pending "delete Kovrin" would have deleted Kovrin. It was caught while writing the known limits. Now a yes that names another company is not a yes, and a test covers it.
+- 2026-12-08, P6: The AI's prompt-injection list (P3) had only a few exact phrases, so a reworded injection ("disregard your earlier instructions") slipped through. The eval caught it. A phrase list is a weak defence; the real protection is that article text is only matched against word lists, never obeyed.
+- 2026-12-08, P6: The AI listed "rumour" but not "rumours". Matching is by whole words, so every plural must be listed. The eval caught it ("market rumours of layoffs" was read as confirmed layoffs).
