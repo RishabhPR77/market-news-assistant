@@ -71,6 +71,9 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-08, P8: Sample feed in LLM mode keeps every Phase 4 fact. One difference each way: n019 "faces a consumer lawsuit" -> regulatory (LLM better than the rules' other); n015 Sahyadri loses its "other" event (rules better).
 - 2026-12-08, P9: Final check from a fresh clone of GitHub: Docker + `samples/check.py` passes in 12 s (rules mode, no `.env`); a new venv installs from `requirements.txt` and all 239 tests pass; the eval reproduces the committed 60/69; the "without Docker" steps give the same answers (47 s ingest on Windows, now noted in the README). No key in the git history; `feed/` only touched by the first commit.
 - 2026-12-08, P9: Sample company names in `app/` comments and docstrings were replaced with made-up ones (Falcon, Zora, Acme, Amber), so a grep of `app/` for sample tickers or names finds nothing.
+- 2026-12-08, after P9: New denial words "false", "fake", "incorrect", "not correct", "denied reports" ("denied" already matched the last one). Also, a sentence with a correction word is never a denial: otherwise a correction article saying "the earlier figure was incorrect" would turn the whole event denied (found while testing this fix).
+- 2026-12-08, after P9: Layoffs also match a cut word (cut, cuts, cutting, slash) plus a job word (jobs, staff, employees, workers) anywhere in one sentence, so "will cut 1,200 jobs" is layoffs with value 1200, while "cut prices" is not. Whole words only, so "slashed" or "workforce" are not covered.
+- 2026-12-08, after P9: "profit up", "revenue up" and "sales up" are positive phrases; "up" alone stays neutral ("set up"). It must come right after the word, so eval e007 ("net profit of ₹96 crore ..., up 40%") still fails, and the eval stays at 60/69.
 
 ## Rejected alternatives
 - 2026-12-07, P0: Embeddings / vector search. A SQL lookup by ticker is enough here and is easier to explain.

@@ -179,6 +179,10 @@ These are measured, not guessed. Details are in `NOTES.md` and `eval/results.md`
   an order win.
 - **Word counting.** Words are counted without knowing what they describe ("bad loans rose"
   counts as good news), and there is no negation.
+- **Capitalised common words.** An alias must match with its exact capitals, so "amber alert" is
+  ignored. But a capitalised common word still counts: if a company's alias is "Bharat", then
+  "Bharat's economy grew 7%" is read as good news for that company. The same happens when a
+  common-word alias starts a sentence.
 - **No synonyms in chat.** "The finance company" does not find "Finserv".
 - **LLM mode is not fully repeatable.** Two full eval runs both scored 62 / 69, but one article
   case passed in one run and failed in the other. It also misses some events, such as a company
