@@ -1,4 +1,5 @@
-"""Small text helpers for the analyzer: clean HTML, split sentences, match words, read numbers.
+"""Small text helpers for the analyzer and the chat: clean HTML, split sentences, match words,
+read numbers, normalize chat messages.
 
 Standard library only (re, html).
 """

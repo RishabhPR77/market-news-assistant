@@ -1,4 +1,5 @@
-"""Every keyword list the analyzer uses, in one place, so they are easy to find and change.
+"""Every keyword list the analyzer and the chat use, in one place, so they are easy to find
+and change.
 
 All entries are lowercase. They are matched as whole words or whole phrases,
 so "fire" matches "a fire broke out" but not "fired" or "ceasefire".

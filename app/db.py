@@ -1,4 +1,5 @@
-"""SQLite storage: one small database file that holds the companies and the articles.
+"""SQLite storage: one small database file for companies, articles, events, sentiment rows,
+deleted companies and chat sessions.
 
 Every function takes an open connection, so a caller can do several writes in one
 transaction (all of them happen, or none of them do).
