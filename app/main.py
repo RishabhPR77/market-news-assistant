@@ -13,6 +13,7 @@ from app import db
 from app.chat import handle_chat
 from app.feed_client import FeedError
 from app.ingest import ingest_feed
+from app.llm import describe_mode
 from app.schemas import (
     ChatRequest,
     ChatResponse,
@@ -27,6 +28,7 @@ from app.schemas import (
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
 app = FastAPI(title="Market News Assistant")
+logging.getLogger(__name__).info("Analyzer: %s", describe_mode())
 
 
 @app.post("/reset")

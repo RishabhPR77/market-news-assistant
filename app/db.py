@@ -66,6 +66,17 @@ CREATE_TABLES = [
         state      TEXT NOT NULL
     )
     """,
+    # LLM mode only: the CHECKED findings for one article version from one model, as JSON.
+    # Kept across ingests, so each article version is sent to the LLM once.
+    """
+    CREATE TABLE IF NOT EXISTS llm_findings (
+        article_id TEXT NOT NULL,
+        version    INTEGER NOT NULL,
+        model      TEXT NOT NULL,
+        findings   TEXT NOT NULL,
+        PRIMARY KEY (article_id, version, model)
+    )
+    """,
 ]
 
 
@@ -91,7 +102,8 @@ def open_database() -> Iterator[sqlite3.Connection]:
 
 def delete_everything(connection: sqlite3.Connection) -> None:
     """Remove all stored data and chat sessions (used by POST /reset)."""
-    for table in ["articles", "companies", "events", "article_sentiments", "deleted_tickers", "chat_sessions"]:
+    for table in ["articles", "companies", "events", "article_sentiments", "deleted_tickers",
+                  "chat_sessions", "llm_findings"]:
         connection.execute(f"DELETE FROM {table}")  # table names are fixed above, not user input
 
 
@@ -220,4 +232,22 @@ def save_session_state(connection: sqlite3.Connection, session_id: str, state: d
         "INSERT INTO chat_sessions (session_id, state) VALUES (?, ?) "
         "ON CONFLICT(session_id) DO UPDATE SET state = excluded.state",
         (session_id, json.dumps(state)),
+    )
+
+
+def load_llm_findings(connection: sqlite3.Connection, model: str) -> dict[tuple[str, int], list[dict]]:
+    """The cached LLM findings of one model, keyed by (article id, version)."""
+    rows = connection.execute(
+        "SELECT article_id, version, findings FROM llm_findings WHERE model = ?", (model,)
+    )
+    return {(row["article_id"], row["version"]): json.loads(row["findings"]) for row in rows}
+
+
+def save_llm_findings(
+    connection: sqlite3.Connection, article_id: str, version: int, model: str, findings: list[dict]
+) -> None:
+    """Cache the checked LLM findings of one article version."""
+    connection.execute(
+        "INSERT OR REPLACE INTO llm_findings (article_id, version, model, findings) VALUES (?, ?, ?, ?)",
+        (article_id, version, model, json.dumps(findings)),
     )

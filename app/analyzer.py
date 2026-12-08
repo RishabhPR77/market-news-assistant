@@ -245,16 +245,21 @@ def collect_events(sentences: list[SentenceFacts]) -> list[EventFinding]:
     return list(events.values())
 
 
-def analyze_article(article: dict, companies: list[dict]) -> list[CompanyFinding]:
-    """All facts one article gives, per company. Uses only this article (no cross-article merging)."""
-    sentences = split_sentences(clean_html(article["body"]))
+def readable_sentences(article: dict) -> list[str]:
+    """The body as sentences, with HTML removed and prompt-injection sentences dropped.
+    Both the rules and the optional LLM mode read only these sentences."""
     safe_sentences = []
-    for sentence in sentences:
+    for sentence in split_sentences(clean_html(article["body"])):
         if contains_any(sentence, PROMPT_INJECTION_MARKERS):
             logger.warning("Article %s: ignored a prompt-injection sentence", article.get("id"))
         else:
             safe_sentences.append(sentence)
+    return safe_sentences
 
+
+def analyze_article(article: dict, companies: list[dict]) -> list[CompanyFinding]:
+    """All facts one article gives, per company. Uses only this article (no cross-article merging)."""
+    safe_sentences = readable_sentences(article)
     tickers_per_sentence = companies_per_sentence(safe_sentences, article.get("headline", ""), companies)
     facts = [classify_sentence(text, tickers) for text, tickers in zip(safe_sentences, tickers_per_sentence)]
 
