@@ -25,6 +25,11 @@ services:
       # Inside a container "localhost" is the container itself. A feed_url that says
       # localhost is sent to the host machine instead, where port 9000 is published.
       FEED_LOCALHOST_ALIAS: host.docker.internal
+      # Optional LLM mode. Docker Compose reads these from the .env file next to this file
+      # (never committed; see .env.example). Empty or missing = rules mode.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
     extra_hosts:
       # Docker Desktop knows host.docker.internal already; this line adds it on Linux.
       - "host.docker.internal:host-gateway"
