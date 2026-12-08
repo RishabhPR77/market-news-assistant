@@ -30,6 +30,14 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-07, P3: Clear good or bad news with no event type becomes one "other" event (e.g. "lost a major banking client").
 - 2026-12-07, P3: Prompt-injection sentences ("ignore all previous instructions...") are dropped before analysis and never quoted.
 - 2026-12-07, P3: HTML cleaning: block tags become a new line and a closing table cell becomes a space. A quote never crosses a tag, so it is an exact part of the body with its tags stripped.
+- 2026-12-08, P4: Events and sentiment rows get their own tables. They are rebuilt from scratch inside the ingest transaction, and the endpoints only do a SQL lookup by ticker. There is no stale state, and reads are fast.
+- 2026-12-08, P4: Merge rule: same company + same event type, each report within 7 days of the previous one = one real-world event. The date is the day it was first reported, in the article's own time zone.
+- 2026-12-08, P4: Status: the latest report that is not a rumour decides; only rumours = rumour. This handles rumour then denial, rumour then denial then confirmation, and a late rumour copy after a confirmation.
+- 2026-12-08, P4: Value: the latest correction's number, otherwise the latest number. A late syndicated copy that repeats the old number cannot undo a correction.
+- 2026-12-08, P4: Withdrawn articles are skipped entirely: no event and no sentiment row.
+- 2026-12-08, P4: An unknown ticker gets 200 with an empty list, not 404. Ticker lookup ignores case. The `value` column is NUMERIC, so 21000 stays an integer.
+- 2026-12-08, P4: A time without a zone is treated as UTC, so "2026-11-01" and "...+05:30" can be compared.
+- 2026-12-08, P4 (known limit): The 7-day window is a judgement call. A denial two weeks after a rumour becomes a separate event, and two different recalls by one company in the same week would merge.
 - 2026-12-07, P3 (known limits): no negation ("profit did not fall" reads as bad news). An alias at the very START of a sentence ("Nimbus clouds are...") still matches. A denial with no event word ("X denied the reports") is not linked to the earlier event in the same article. "revenue" and "sales" are not results words (they turned "a blow to its revenue" into results). "Mr. Sharma" splits a sentence. "in order to" would count as an order.
 
 ## Rejected alternatives
@@ -43,6 +51,8 @@ One short line per item. Format: `date, phase: note`.
 
 - 2026-12-07, P3: An NLP library (spaCy / NLTK) for sentences and word stems. It is a new dependency, harder to explain, and the word variants are few enough to list by hand.
 - 2026-12-07, P3: Several events per sentence. One event per sentence (first match wins) avoids false extras like "recall order" also becoming an order win.
+- 2026-12-08, P4: Computing events on every GET request. It is simpler, but it repeats the whole analysis on every call and gets slower as articles grow. Rebuilding once per ingest and reading with SQL is cheaper.
+- 2026-12-08, P4: Merging only reports from the exact same day. That would miss the Kovrin correction (2 days later) and the Nimbus denial (3 days later).
 
 ## Feed behaviour (read from feed/server.py, needed in Phase 2)
 - Needs header `X-Api-Key: demo-key`, otherwise 401.
