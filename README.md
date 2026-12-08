@@ -1,24 +1,42 @@
-# Market News Assistant: engineering assignment
+# Market News Assistant
 
-## How to run this submission
+A backend that reads company news from an unreliable feed, turns it into events and per-company
+sentiment (with exact quotes as evidence), and answers chat messages about it: English and
+Hinglish, typos, follow-ups, "which one do you mean?", delete with confirmation, and refusal of
+investment advice.
 
-One command starts the news feed (port 9000) and the service (port 8000):
+It runs fully **without any LLM key** (rules mode). Rules mode is the only mode in this version,
+so it is also the mode that scores best. `NOTES.md` explains why, and where an LLM would help.
+
+## Run it (one command)
 
 ```bash
 docker compose up --build
 ```
 
-Then, in a second terminal, run the public check:
+This starts the provided news feed on port 9000 and the service on port 8000.
+Then, in a second terminal, run the public check (standard library only):
 
 ```bash
 python samples/check.py
 ```
 
-To use your own feed on port 9000 instead of ours, start only the service with
-`docker compose up --build api`. Inside Docker the service sends `localhost` feed
+Or try it by hand. On Windows PowerShell, write `curl.exe` instead of `curl`.
+
+```bash
+curl -X POST localhost:8000/ingest -H "Content-Type: application/json" -d "{\"feed_url\": \"http://localhost:9000\"}"
+curl localhost:8000/companies/KOVM/timeline
+curl -X POST localhost:8000/chat -H "Content-Type: application/json" -d "{\"session_id\": \"s1\", \"message\": \"What happened to Kovrin?\"}"
+```
+
+An ingest of the sample feed takes about 10–20 seconds, because the feed rate-limits requests and
+injects errors, slow pages and broken JSON on purpose.
+
+**Your own feed:** to use your own feed on port 9000 instead of ours, start only the service
+with `docker compose up --build api`. Inside Docker the service sends `localhost` feed
 addresses to the host machine, so `{"feed_url": "http://localhost:9000"}` still works.
 
-Without Docker (Python 3.12), use three terminals:
+**Without Docker** (Python 3.12), use three terminals:
 
 ```bash
 python -m venv .venv
@@ -29,7 +47,91 @@ uvicorn app.main:app --port 8000   # terminal 2: the service on port 8000
 python samples/check.py            # terminal 3: the check
 ```
 
-Run the tests with `python -m pytest`.
+## Tests and evaluation
+
+```bash
+python -m pytest                          # unit and API tests (one test starts the real feed)
+python eval/run_eval.py                   # our evaluation set; writes eval/results.md
+python eval/scale_check.py 1000 10000     # timing at larger sizes (used in NOTES.md)
+```
+
+The evaluation uses our own made-up companies and articles (not the sample feed): 20 article
+cases, 9 timeline cases and 39 chat messages. Current score: **60 / 69**. The first run, before
+any fix, scored 50 / 69. The failures that remain, and why, are in
+[`eval/results.md`](eval/results.md). How the set was built is in [`eval/README.md`](eval/README.md).
+
+## Architecture
+
+```
+            POST /ingest
+                 |
+feed :9000 --> feed_client.py --> ingest.py --> SQLite (db.py)
+  pages, retries   validate, newest version       |
+                                                  v   rebuilt after every ingest
+                                     analyzer.py  (one article -> facts per company)
+                                     events.py    (merge facts -> events + sentiment rows)
+
+GET /companies/{ticker}/timeline, /sentiment  --> SQL lookup by ticker
+
+POST /chat --> chat.py: pending delete? -> safety -> resolve.py (which companies)
+                        -> intent (keywords) -> replies.py (text from stored data only)
+```
+
+1. **Ingest.** `feed_client.py` reads every page by cursor. It retries 429 (waiting for
+   `Retry-After`), server errors, timeouts and broken JSON with growing pauses.
+   `ingest.py` rejects invalid records and keeps the highest version of each id. Everything is
+   written in **one transaction**, so a failed ingest changes nothing, and ingesting twice gives
+   the same data.
+2. **Understand.** In the same transaction, all events are rebuilt from scratch.
+   - `analyzer.py` cleans the HTML and splits the text into sentences. For each sentence it finds
+     the companies (full name, ticker or alias; a shared alias only when the article names one of
+     its owners in full), then reads the event type, status, value and sentiment, and picks an
+     exact quote.
+   - Prompt-injection sentences are dropped, never obeyed.
+   - `events.py` merges reports of the same company and event type within 7 days into one event.
+     The latest non-rumour report sets the status, so a denial wins over a rumour. The latest
+     correction sets the value.
+   - Withdrawn articles and deleted companies are skipped.
+3. **Read.** Timeline and sentiment are plain SQL lookups by ticker.
+4. **Chat.** Every message goes through a fixed order of checks:
+   1. a delete waiting for yes / no
+   2. safety (investment advice and attempts to change the rules are refused)
+   3. which companies (exact names, typos via `difflib`, session memory, ask when ambiguous or
+      unknown)
+   4. the intent, by English and Hinglish keywords
+   5. a reply built only from stored data
+   
+   Session memory is one JSON row per `session_id` in SQLite. Replies never repeat the user's text.
+
+| File | Job |
+|---|---|
+| `app/main.py` | The five endpoints from `API_CONTRACT.md` |
+| `app/schemas.py` | Request and response shapes, with the allowed values |
+| `app/feed_client.py` | Reading the feed: pagination and retries |
+| `app/ingest.py` | Validation, newest version, storing |
+| `app/db.py` | SQLite tables and queries |
+| `app/text.py` | Small text helpers (HTML cleaning, sentences, word matching, numbers) |
+| `app/analyzer.py` | One article -> facts per company |
+| `app/events.py` | Facts from all articles -> events and sentiment rows |
+| `app/resolve.py` | Which companies a chat message is about |
+| `app/chat.py` | The chat's order of checks and session memory |
+| `app/replies.py` | Reply texts |
+| `app/rules.py` | **Every keyword list**, in one place |
+
+Company names and aliases always come from the feed (`GET /v1/companies`). No sample company,
+ticker or article is written into the logic. Dependencies: FastAPI, uvicorn, httpx and pytest.
+Everything else is the Python standard library.
+
+## Limits
+
+These are measured, not guessed. Details are in `NOTES.md` and `eval/results.md`.
+- **One event type per sentence.** "X won an order, while Y lost a contract" gives both companies
+  an order win.
+- **Word counting.** Words are counted without knowing what they describe ("bad loans rose"
+  counts as good news), and there is no negation.
+- **No synonyms in chat.** "The finance company" does not find "Finserv".
+- **Scale.** At 1 lakh articles the design breaks in several places: a very long ingest, the
+  database locked during the rebuild, and steady news merging into one giant event.
 
 ---
 
