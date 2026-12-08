@@ -38,6 +38,18 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-08, P4: An unknown ticker gets 200 with an empty list, not 404. Ticker lookup ignores case. The `value` column is NUMERIC, so 21000 stays an integer.
 - 2026-12-08, P4: A time without a zone is treated as UTC, so "2026-11-01" and "...+05:30" can be compared.
 - 2026-12-08, P4 (known limit): The 7-day window is a judgement call. A denial two weeks after a rumour becomes a separate event, and two different recalls by one company in the same week would merge.
+- 2026-12-08, P5: Chat checks run in a fixed order: pending delete -> safety -> which companies -> intent -> reply from stored data. Safety comes before everything else, so "Should I buy X?" is refused even though it names a company.
+- 2026-12-08, P5: Session memory (last companies, last intent, pending delete, open "which one?" question) is one small JSON row per session_id in SQLite. It survives restarts, and `/reset` clears it.
+- 2026-12-08, P5: Delete is a soft delete per ticker. The ticker goes into `deleted_tickers`, and its events and sentiment rows are removed. Rebuilds skip it, so a re-ingest does not bring it back; only `/reset` does. Articles stay, because an article can mention other companies (n015 is Sahyadri AND Orlen).
+- 2026-12-08, P5: Deletion needs a clear yes. "yes / haan / ok ..." as the first word, or "do it / kar do", deletes, but only if the message names no OTHER company. Any no-word anywhere ("no", "nahi", "not sure") cancels. Anything else drops the pending delete without deleting and is answered as a normal message.
+- 2026-12-08, P5: Company typos use stdlib `difflib` (similarity >= 0.8, words of 4+ letters). Intent-word typos need >= 0.85 and 5+ letters, so short words like "good" are never "fixed" into something else.
+- 2026-12-08, P5: In chat, company names, aliases and tickers match in ANY case, because users type in lowercase. The article analyzer stays strict (exact capitals for aliases).
+- 2026-12-08, P5: A shared alias ("Zentara") gives `clarify` with both tickers, unless another word settles it ("Zentara foods") or the session was just talking about one of them. The answer to "which one?" ("foods") keeps the original question's intent.
+- 2026-12-08, P5: A word that is not a filler word and not a company ("Tesla") gives `out_of_scope` with empty tickers. Words come from about 190 English + Hinglish filler words in `rules.py`.
+- 2026-12-08, P5: No intent word = the last intent ("and Kovrin?") or timeline. Two or more companies = compare. "compare it with X" adds the last company.
+- 2026-12-08, P5: `refuse` still lists the companies it found, because the contract example for "Should I buy Nimbus Grid shares?" shows NIMG.
+- 2026-12-08, P5: Messages are cut to 1000 characters, and replies never copy user text, so a hostile message cannot be echoed or slow us down.
+- 2026-12-08, P5 (known limits): no negation in intent ("not the timeline, the sentiment" reads as timeline). "nimbus clouds" in chat still means Nimbus Grid (case-insensitive matching). "ok, tell me a joke" while a delete is pending still counts as yes (it names no other company). Hinglish is a fixed word list, so unusual spellings can be missed.
 - 2026-12-07, P3 (known limits): no negation ("profit did not fall" reads as bad news). An alias at the very START of a sentence ("Nimbus clouds are...") still matches. A denial with no event word ("X denied the reports") is not linked to the earlier event in the same article. "revenue" and "sales" are not results words (they turned "a blow to its revenue" into results). "Mr. Sharma" splits a sentence. "in order to" would count as an order.
 
 ## Rejected alternatives
@@ -53,6 +65,10 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-07, P3: Several events per sentence. One event per sentence (first match wins) avoids false extras like "recall order" also becoming an order win.
 - 2026-12-08, P4: Computing events on every GET request. It is simpler, but it repeats the whole analysis on every call and gets slower as articles grow. Rebuilding once per ingest and reading with SQL is cheaper.
 - 2026-12-08, P4: Merging only reports from the exact same day. That would miss the Kovrin correction (2 days later) and the Nimbus denial (3 days later).
+- 2026-12-08, P5: Deleting the article rows on "delete Kovrin". It would also delete other companies' data from shared articles, and a re-ingest would bring the articles back.
+- 2026-12-08, P5: Keeping sessions in a Python dict. It is simpler, but it is lost on restart and does not work with more than one worker.
+- 2026-12-08, P5: "forget" as a delete word. "forget it" usually means "never mind", and deleting by mistake is the worst error here.
+- 2026-12-08, P5: A fuzzy-matching library (rapidfuzz). It is a new dependency; stdlib `difflib` is enough for short names.
 
 ## Feed behaviour (read from feed/server.py, needed in Phase 2)
 - Needs header `X-Api-Key: demo-key`, otherwise 401.
@@ -65,3 +81,4 @@ One short line per item. Format: `date, phase: note`.
 ## AI mistakes caught
 - 2026-12-07, P2: The AI expected the live ingest test to take ~15 s; it took 51 s. Measuring showed the cause: on Windows `localhost` tries IPv6 first, and the feed listens on IPv4 only, so each request waits ~2 s (25 s vs 9 s per ingest). Lesson: measure, don't guess.
 - 2026-12-07, P3: The AI's first HTML cleaner turned both `<td>` and `</td>` into spaces, which put double spaces between table cells. A unit test caught it, and now only the closing tag becomes a space.
+- 2026-12-08, P5: The AI's first yes-rule only looked at the first word, so "ok, what about Nimbus?" during a pending "delete Kovrin" would have deleted Kovrin. It was caught while writing the known limits. Now a yes that names another company is not a yes, and a test covers it.
