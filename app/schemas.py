@@ -31,6 +31,11 @@ class IngestRequest(BaseModel):
     # If a caller leaves it out, use the feed address from API_CONTRACT.md
     # instead of failing the whole request with a 422 error.
     feed_url: str = "http://localhost:9000"
+    # Optional bonus, not in the contract: {"source": "gdelt", "companies": [{"ticker", "name",
+    # "aliases"}]} reads real news from GDELT (app/gdelt_client.py). Typed as "anything", so an
+    # unexpected value never causes a 422: anything else simply reads the feed as before.
+    source: object = None
+    companies: object = None
 
 
 class IngestResponse(BaseModel):

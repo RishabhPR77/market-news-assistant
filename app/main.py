@@ -12,6 +12,7 @@ from fastapi import FastAPI, HTTPException
 from app import db
 from app.chat import handle_chat
 from app.feed_client import FeedError
+from app.gdelt_client import ingest_from_gdelt, is_gdelt_request
 from app.ingest import ingest_feed
 from app.llm import describe_mode
 from app.schemas import (
@@ -41,9 +42,13 @@ def reset() -> ResetResponse:
 
 @app.post("/ingest")
 def ingest(request: IngestRequest) -> IngestResponse:
-    """Read the whole feed and store valid articles. Answers only when ingestion has finished."""
+    """Read the whole feed and store valid articles. Answers only when ingestion has finished.
+    Optional bonus: {"source": "gdelt", "companies": [...]} reads real news from GDELT instead."""
     try:
-        result = ingest_feed(request.feed_url)
+        if is_gdelt_request(request.source, request.companies):
+            result = ingest_from_gdelt(request.companies)
+        else:
+            result = ingest_feed(request.feed_url)
     except FeedError as error:
         # The feed stayed broken after all retries: say so clearly instead of a bare 500.
         raise HTTPException(status_code=502, detail=str(error))

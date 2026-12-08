@@ -1,0 +1,8 @@
+{"articles": [
+  {"url": "https://news.example.com/2026/12/bolt-motors-recall", "url_mobile": "", "title": "Bolt Motors recalls 5,000 scooters over battery fault", "seendate": "20261201T093000Z", "socialimage": "", "domain": "news.example.com", "language": "English", "sourcecountry": "India"},
+  {"url": "https://markets.example.org/bolt-motors-recall-scooters", "url_mobile": "", "title": "Bolt Motors recall: 5,000 scooters called back", "seendate": "20261201T120000Z", "socialimage": "", "domain": "markets.example.org", "language": "English", "sourcecountry": "India"},
+  {"url": "https://news.example.com/2026/12/bolt-motors-order", "url_mobile": "", "title": "Bolt Motors wins ₹300 crore order from state transport body", "seendate": "20261203T141500Z", "socialimage": "", "domain": "news.example.com", "language": "English", "sourcecountry": "India"},
+  {"url": "https://daily.example.net/ev-sales-november", "url_mobile": "", "title": "Electric scooter sales climb in November", "seendate": "20261204T080000Z", "socialimage": "", "domain": "daily.example.net", "language": "English", "sourcecountry": "India"},
+  {"url": "https://daily.example.net/bolt-motors-shares", "url_mobile": "", "title": "Bolt Motors shares rise in early trade", "seendate": "not a date", "socialimage": "", "domain": "daily.example.net", "language": "English", "sourcecountry": "India"},
+  {"url": "https://daily.example.net/untitled", "url_mobile": "", "title": "", "seendate": "20261205T100000Z", "socialimage": "", "domain": "daily.example.net", "language": "English", "sourcecountry": "India"}
+]}
