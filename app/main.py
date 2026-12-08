@@ -1,7 +1,7 @@
 """The FastAPI app: the five HTTP endpoints from API_CONTRACT.md.
 
-Phase 4: /reset, /ingest, timeline and sentiment are real. Chat still returns
-placeholder data in the exact contract shape until Phase 5.
+All five endpoints are real. Each one returns a class from app/schemas.py, so FastAPI
+checks every reply against the contract.
 
 Run locally with:  uvicorn app.main:app --port 8000
 """
@@ -10,6 +10,7 @@ import logging
 from fastapi import FastAPI, HTTPException
 
 from app import db
+from app.chat import handle_chat
 from app.feed_client import FeedError
 from app.ingest import ingest_feed
 from app.schemas import (
@@ -67,11 +68,5 @@ def sentiment(ticker: str) -> SentimentResponse:
 
 @app.post("/chat")
 def chat(request: ChatRequest) -> ChatResponse:
-    """Answer one chat message. Placeholder until Phase 5: always says chat is not ready yet."""
-    return ChatResponse(
-        intent="out_of_scope",
-        tickers=[],
-        reply="Chat is not implemented yet.",
-        article_ids=[],
-        needs_confirmation=False,
-    )
+    """Answer one chat message, keeping context per session_id (see app/chat.py)."""
+    return handle_chat(request.session_id, request.message)
