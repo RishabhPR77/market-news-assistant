@@ -221,7 +221,8 @@ fast.
 `{"source": "gdelt", "companies": [...]}`. What to know about it:
 - **Headline only.** GDELT gives a title but no article text, so the title is both headline and
   body. Events, values and sentiment come from one short sentence, so they are weaker than on
-  full articles, and every quote is just the headline.
+  full articles, and every quote is just the headline. GDELT also writes titles with spaces
+  around punctuation ("33 , 420 Units"), so we join split numbers back ("33,420") first.
 - **Rate limit.** GDELT allows one request every 5 seconds. We wait 5 s before every request
   (10 s and 15 s on retries), so N companies take at least 5 x N seconds inside one `/ingest`.
 - **Results change over time.** GDELT returns the most recent matching articles, so the same
