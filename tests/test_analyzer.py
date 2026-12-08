@@ -32,6 +32,7 @@ def facts(body: str, headline: str = "Headline") -> dict:
 
 
 def test_full_name_names_the_company() -> None:
+    """The full company name in a sentence names that company."""
     assert set(facts("Bolt Motors recalled 5,000 bikes.")) == {"BOLT"}
 
 
@@ -41,6 +42,7 @@ def test_lowercase_alias_is_an_ordinary_word() -> None:
 
 
 def test_ticker_names_the_company() -> None:
+    """The ticker, written in capitals, names the company."""
     assert set(facts("BOLT shares fell after the results.")) == {"BOLT"}
 
 
@@ -56,11 +58,13 @@ def test_shared_alias_resolved_by_full_name_in_article() -> None:
 
 
 def test_sentence_without_company_continues_previous_one() -> None:
+    """'Shares fell sharply.' still belongs to the company named just before."""
     sentences = ["Bolt Motors recalled bikes.", "Shares fell sharply."]
     assert companies_per_sentence(sentences, "", MADE_UP_COMPANIES) == [{"BOLT"}, {"BOLT"}]
 
 
 def test_headline_full_name_used_when_body_names_nobody() -> None:
+    """If the body says only 'the company', a full name in the headline is used."""
     result = facts("The company recalled 300 units.", headline="Bolt Motors recall")
     assert result["BOLT"].events[0].event_type == "recall"
 
@@ -71,6 +75,7 @@ def test_headline_alias_alone_is_not_enough() -> None:
 
 
 def test_two_companies_in_one_article_get_their_own_sentiment() -> None:
+    """Good news for one company and bad news for another stay separate."""
     result = facts("Acme Foods won an approval. Separately, Bolt Motors lost a big client.")
     assert result["ACMF"].sentiment == "positive"
     assert result["BOLT"].sentiment == "negative"
@@ -87,6 +92,7 @@ def test_status(sentence: str, expected: str) -> None:
 
 
 def test_correction_is_flagged_and_takes_the_new_number() -> None:
+    """A correction uses the new number (900), not the old one (600)."""
     event = facts("Correction: the Bolt Motors recall covers 900 units, not 600.")["BOLT"].events[0]
     assert (event.event_type, event.value, event.is_correction) == ("recall", 900, True)
 
@@ -97,6 +103,7 @@ def test_denied_recall_is_not_bad_news() -> None:
 
 
 def test_clear_news_without_event_type_becomes_other() -> None:
+    """Bad news that fits no event type becomes an 'other' event."""
     finding = facts("Bolt Motors lost its biggest customer.")["BOLT"]
     assert [e.event_type for e in finding.events] == ["other"]
 

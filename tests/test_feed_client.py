@@ -32,6 +32,7 @@ def scripted_client(answers: list) -> tuple[httpx.Client, list[httpx.Request]]:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
+        """The fake server: gives the next scripted answer."""
         requests.append(request)
         answer = answers[len(requests) - 1]
         if isinstance(answer, Exception):

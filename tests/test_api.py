@@ -27,6 +27,7 @@ def test_ingest_returns_stored_and_rejected(monkeypatch) -> None:
     used_urls = []
 
     def fake_ingest_feed(feed_url: str) -> IngestResult:
+        """Stands in for the real ingest and records the feed_url it got."""
         used_urls.append(feed_url)
         return IngestResult(stored=3, rejected=["x2"])
 
@@ -42,6 +43,7 @@ def test_ingest_works_without_feed_url(monkeypatch) -> None:
     used_urls = []
 
     def fake_ingest_feed(feed_url: str) -> IngestResult:
+        """Stands in for the real ingest and records the feed_url it got."""
         used_urls.append(feed_url)
         return IngestResult(stored=0, rejected=[])
 
@@ -55,6 +57,7 @@ def test_ingest_reports_502_when_feed_stays_broken(monkeypatch) -> None:
     """If the feed fails even after all retries, /ingest answers 502 with the reason."""
 
     def broken_ingest_feed(feed_url: str) -> IngestResult:
+        """Stands in for a feed that stays broken after all retries."""
         raise FeedError("Feed still failing after 8 attempts")
 
     monkeypatch.setattr(app.main, "ingest_feed", broken_ingest_feed)

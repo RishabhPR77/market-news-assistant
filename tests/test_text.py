@@ -22,6 +22,7 @@ def test_clean_html_drops_scripts() -> None:
 
 
 def test_plain_text_is_unchanged() -> None:
+    """A body without HTML comes back as it was."""
     assert clean_html("No HTML here.") == "No HTML here."
 
 
@@ -58,4 +59,5 @@ def test_find_value(sentence: str, expected: object) -> None:
 
 
 def test_find_value_keeps_whole_numbers_as_int() -> None:
+    """12,000 is returned as the int 12000, not 12000.0."""
     assert isinstance(find_value("A recall of 12,000 units."), int)
