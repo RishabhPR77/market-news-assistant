@@ -87,8 +87,12 @@ def merge_group(group: list[Report]) -> dict:
     }
 
 
-def build_events_and_sentiments(articles: list[dict], companies: list[dict]) -> tuple[list[dict], list[dict]]:
-    """Analyze every published article and return (timeline events, sentiment rows)."""
+def build_events_and_sentiments(
+    articles: list[dict], companies: list[dict], deleted_tickers: set[str] | None = None
+) -> tuple[list[dict], list[dict]]:
+    """Analyze every published article and return (timeline events, sentiment rows).
+    Companies in deleted_tickers (deleted by a user through chat) get nothing."""
+    deleted_tickers = deleted_tickers or set()
     reports_by_key: dict[tuple[str, str], list[Report]] = {}
     sentiments: list[dict] = []
     for article in articles:
@@ -96,6 +100,8 @@ def build_events_and_sentiments(articles: list[dict], companies: list[dict]) -> 
             continue  # a withdrawn article never supports an event
         published = parse_time(article["published_at"])
         for finding in analyze_article(article, companies):
+            if finding.ticker in deleted_tickers:
+                continue
             sentiments.append({
                 "ticker": finding.ticker,
                 "article_id": article["id"],
@@ -120,6 +126,6 @@ def build_events_and_sentiments(articles: list[dict], companies: list[dict]) -> 
 def rebuild_events(connection: sqlite3.Connection) -> None:
     """Recompute all events and sentiment rows from the stored articles and save them."""
     events, sentiments = build_events_and_sentiments(
-        db.load_articles(connection), db.load_companies(connection)
+        db.load_articles(connection), db.load_companies(connection), db.load_deleted_tickers(connection)
     )
     db.replace_events_and_sentiments(connection, events, sentiments)

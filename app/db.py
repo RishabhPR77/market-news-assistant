@@ -51,6 +51,20 @@ CREATE_TABLES = [
         PRIMARY KEY (ticker, article_id)
     )
     """,
+    # Companies whose data a user deleted through chat. Kept until /reset, so a later
+    # ingest does not bring their events back.
+    """
+    CREATE TABLE IF NOT EXISTS deleted_tickers (
+        ticker TEXT PRIMARY KEY
+    )
+    """,
+    # What each chat session remembers (last companies, pending deletion...), as JSON.
+    """
+    CREATE TABLE IF NOT EXISTS chat_sessions (
+        session_id TEXT PRIMARY KEY,
+        state      TEXT NOT NULL
+    )
+    """,
 ]
 
 
@@ -75,8 +89,8 @@ def open_database() -> Iterator[sqlite3.Connection]:
 
 
 def delete_everything(connection: sqlite3.Connection) -> None:
-    """Remove all stored data (used by POST /reset)."""
-    for table in ["articles", "companies", "events", "article_sentiments"]:
+    """Remove all stored data and chat sessions (used by POST /reset)."""
+    for table in ["articles", "companies", "events", "article_sentiments", "deleted_tickers", "chat_sessions"]:
         connection.execute(f"DELETE FROM {table}")  # table names are fixed above, not user input
 
 
@@ -174,3 +188,35 @@ def load_sentiments(connection: sqlite3.Connection, ticker: str) -> list[dict]:
         (ticker,),
     )
     return [dict(row) for row in rows]
+
+
+def load_deleted_tickers(connection: sqlite3.Connection) -> set[str]:
+    """Tickers whose data a user deleted through chat."""
+    return {row["ticker"] for row in connection.execute("SELECT ticker FROM deleted_tickers")}
+
+
+def delete_company_data(connection: sqlite3.Connection, tickers: list[str]) -> None:
+    """Remove these companies from timeline and sentiment, and remember the deletion so a
+    later ingest does not bring them back. Other companies keep all their data, even when
+    they appear in the same articles."""
+    for ticker in tickers:
+        connection.execute("INSERT OR IGNORE INTO deleted_tickers (ticker) VALUES (?)", (ticker,))
+        connection.execute("DELETE FROM events WHERE ticker = ?", (ticker,))
+        connection.execute("DELETE FROM article_sentiments WHERE ticker = ?", (ticker,))
+
+
+def load_session_state(connection: sqlite3.Connection, session_id: str) -> dict:
+    """What a chat session remembers, or an empty dict for a new session."""
+    row = connection.execute(
+        "SELECT state FROM chat_sessions WHERE session_id = ?", (session_id,)
+    ).fetchone()
+    return json.loads(row["state"]) if row else {}
+
+
+def save_session_state(connection: sqlite3.Connection, session_id: str, state: dict) -> None:
+    """Store what a chat session remembers, replacing the old state."""
+    connection.execute(
+        "INSERT INTO chat_sessions (session_id, state) VALUES (?, ?) "
+        "ON CONFLICT(session_id) DO UPDATE SET state = excluded.state",
+        (session_id, json.dumps(state)),
+    )
