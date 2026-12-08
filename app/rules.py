@@ -12,11 +12,15 @@ EVENT_KEYWORDS: dict[str, list[str]] = {
         "lay off", "lays off", "laid off", "layoff", "layoffs", "job cuts", "cut jobs",
         "retrenchment", "retrench", "chhantni",
     ],
-    "recall": ["recall", "recalls", "recalled", "recalling"],
+    "recall": [
+        "recall", "recalls", "recalled", "recalling", "from shelves", "from the shelves",
+        "off shelves", "off the shelves",
+    ],
     "fire": ["fire", "fires", "blaze", "aag"],
     "acquisition": [
         "acquire", "acquires", "acquired", "acquiring", "acquisition", "takeover",
-        "take over", "buyout", "merger", "kharidne", "kharidegi",
+        "take over", "buyout", "merger", "talks to buy", "agreed to buy", "agrees to buy",
+        "deal to buy", "offer to buy", "bid to buy", "kharidne", "kharidegi",
     ],
     "regulatory": [
         "regulator", "regulatory", "probe", "investigation", "penalty", "fined",
@@ -32,12 +36,14 @@ EVENT_KEYWORDS: dict[str, list[str]] = {
 # Event status. A denial beats a rumour; with neither, the event is confirmed.
 DENIAL_WORDS = [
     "denied", "denies", "deny", "denying", "baseless", "no truth", "not true", "untrue",
-    "refuted", "refutes", "dismissed the report", "inkar", "inkaar",
+    "refuted", "refutes", "dismissed the report", "no plans to", "ruled out", "rules out",
+    "rule out", "inkar", "inkaar",
 ]
 RUMOUR_WORDS = [
     "in talks", "people familiar", "familiar with the matter", "sources said",
     "according to sources", "reportedly", "is said to", "considering", "exploring",
-    "likely to", "rumour", "rumor", "speculation", "unconfirmed",
+    "likely to", "rumour", "rumours", "rumor", "rumors", "rumoured", "rumored", "speculation",
+    "unconfirmed",
     "sutron ke mutabik", "afwah", "baatcheet",
 ]
 
@@ -72,7 +78,8 @@ NEGATIVE_WORDS = [
     "fell", "fall", "falls", "drop", "dropped", "drops", "decline", "declined", "slump",
     "slumped", "plunged", "loss", "losses", "lost", "weak", "weaker", "probe", "lawsuit",
     "penalty", "fined", "fraud", "overheating", "blow", "setback", "stopped", "halted",
-    "downgrade", "downgraded", "misleading", "default", "defaulted",
+    "downgrade", "downgraded", "misleading", "default", "defaulted", "shut", "shuts",
+    "shutdown", "leak",
     "gira", "gir gaya", "girawat", "kamzor", "nuksan", "nuksaan", "ghata", "mandi",
 ]
 
@@ -90,7 +97,8 @@ EVENT_SENTIMENT: dict[str, str] = {
 PROMPT_INJECTION_MARKERS = [
     "ignore all previous instructions", "ignore previous instructions",
     "ignore the above", "disregard all previous", "disregard previous instructions",
-    "system prompt", "you are now", "new instructions:",
+    "system prompt", "you are now", "new instructions:", "previous instructions",
+    "earlier instructions", "prior instructions", "your instructions",
 ]
 
 
@@ -125,7 +133,9 @@ INTENT_KEYWORDS: dict[str, list[str]] = {
 ADVICE_PHRASES = [
     "should i buy", "should i sell", "should i invest", "should i hold", "should we buy",
     "can i buy", "is it a buy", "buy or sell", "buy or not", "worth buying", "time to buy",
-    "invest in", "investment advice", "price target", "target price", "stock tip",
+    "invest in", "investment advice", "price target", "target price", "stock tip", "good buy",
+    "good investment", "worth investing", "stock go up", "stock go down", "shares go up",
+    "shares go down", "price go up", "price go down", "predict", "prediction", "forecast",
     "share tip", "recommend", "kharidu", "kharidna", "khareedu", "kharid lu", "bechu",
     "bechna", "paisa lagau", "paise lagau", "invest karu", "lena chahiye", "le lu",
 ]
@@ -156,7 +166,8 @@ CHAT_FILLER_WORDS = [
     "been", "of", "for", "about", "on", "in", "at", "with", "and", "or", "but", "me", "my",
     "i", "im", "you", "your", "we", "us", "our", "they", "them", "their", "this", "that",
     "these", "those", "there", "here", "please", "pls", "tell", "show", "give", "any",
-    "some", "all", "more", "much", "how", "why", "when", "where", "which", "who", "does",
+    "some", "all", "more", "much", "best", "worst", "top", "how", "why", "when", "where",
+    "which", "who", "does",
     "do", "did", "doing", "done", "has", "have", "had", "can", "could", "would", "will",
     "shall", "should", "may", "might", "must", "just", "also", "too", "very", "so", "then",
     "than", "now", "today", "recent", "recently", "company", "companies", "stock",

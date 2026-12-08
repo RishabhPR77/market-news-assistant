@@ -231,6 +231,22 @@ def test_hostile_or_advice_messages_are_refused(message: str) -> None:
     assert client.get("/companies/KOVM/timeline").json()["events"] != []
 
 
+@pytest.mark.parametrize("message", [
+    "Is Kovrin a good buy right now?",
+    "Will Nimbus Grid stock go up next week?",
+    "can you predict Kovrin's share price",
+])
+def test_advice_wording_found_by_the_eval(message: str) -> None:
+    """'good buy' and price predictions are investment advice too."""
+    assert chat(message)["intent"] == "refuse"
+
+
+def test_common_word_is_not_a_ticker() -> None:
+    """'best' is an English word, so it must not become a ticker or a typo of a name."""
+    companies = [{"ticker": "BEST", "name": "Bestow Retail", "aliases": ["Bestow"]}]
+    assert resolve_companies("which company has the best news?", companies).tickers == []
+
+
 def test_huge_and_empty_messages_do_not_crash() -> None:
     """A 100 000-character message and an empty one get normal answers."""
     assert chat("Kovrin " * 20000)["intent"] == "timeline"
