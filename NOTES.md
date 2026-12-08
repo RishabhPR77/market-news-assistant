@@ -1,6 +1,6 @@
 # Notes
 
-Short answers to the five questions in the brief. Every number here was measured on my laptop
+Short answers to the five questions in the brief ([ASSIGNMENT.md](ASSIGNMENT.md)). Every number here was measured on my laptop
 (Windows 11, Python 3.12), not estimated, unless it says "computed".
 
 ## 1. Three decisions, and what I rejected

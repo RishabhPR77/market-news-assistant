@@ -22,7 +22,7 @@ ARTICLE_IDS = {article["id"] for article in FEED["articles"]}
 
 
 def test_enough_cases_for_the_assignment() -> None:
-    """The README asks for at least 25 chat messages and 10 article cases."""
+    """The brief (ASSIGNMENT.md) asks for at least 25 chat messages and 10 article cases."""
     chat_messages = sum(len(case["turns"]) for case in CHAT_CASES)
     assert chat_messages >= 25
     assert len(ARTICLE_FILE["article_cases"]) >= 10

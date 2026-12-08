@@ -74,6 +74,7 @@ One short line per item. Format: `date, phase: note`.
 - 2026-12-08, after P9: New denial words "false", "fake", "incorrect", "not correct", "denied reports" ("denied" already matched the last one). Also, a sentence with a correction word is never a denial: otherwise a correction article saying "the earlier figure was incorrect" would turn the whole event denied (found while testing this fix).
 - 2026-12-08, after P9: Layoffs also match a cut word (cut, cuts, cutting, slash) plus a job word (jobs, staff, employees, workers) anywhere in one sentence, so "will cut 1,200 jobs" is layoffs with value 1200, while "cut prices" is not. Whole words only, so "slashed" or "workforce" are not covered.
 - 2026-12-08, after P9: "profit up", "revenue up" and "sales up" are positive phrases; "up" alone stays neutral ("set up"). It must come right after the word, so eval e007 ("net profit of ₹96 crore ..., up 40%") still fails, and the eval stays at 60/69.
+- 2026-12-08, after P9: The brief moved from the bottom of README.md into ASSIGNMENT.md (unchanged, as in the first commit); README.md now starts with a short "For reviewers" section and a test badge. GitHub Actions runs pytest on every push and pull request (Python 3.12, no API key; the live ingest test starts feed/server.py itself).
 
 ## Rejected alternatives
 - 2026-12-07, P0: Embeddings / vector search. A SQL lookup by ticker is enough here and is easier to explain.
