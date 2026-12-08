@@ -29,6 +29,8 @@ from app.ingest import split_valid_and_rejected, store_feed_data  # noqa: E402
 from app.main import app  # noqa: E402
 
 ARTICLES_PER_DAY = 100
+for key_name in ["GEMINI_API_KEY", "OPENAI_API_KEY"]:
+    os.environ.pop(key_name, None)  # rules mode only: never send 1 lakh articles to a paid LLM
 logging.disable(logging.CRITICAL)  # thousands of log lines would distort the timing
 
 

@@ -1,4 +1,7 @@
-"""Evaluation runner. From the project folder run:  python eval/run_eval.py
+"""Evaluation runner. From the project folder run:
+    python eval/run_eval.py               rules mode (default): writes eval/results.md
+    python eval/run_eval.py --mode llm    LLM mode: writes eval/results_llm.md. Needs a key in
+                                          the environment or in .env (see .env.example).
 
 It loads eval/eval_feed.json (our own made-up companies and articles, NOT the sample feed)
 into a fresh temporary database, then checks four things:
@@ -6,8 +9,10 @@ into a fresh temporary database, then checks four things:
 2. article cases: the analyzer's facts for one article at a time,
 3. timeline cases: GET timeline / sentiment after all articles are merged,
 4. chat cases: whole conversations through POST /chat (each message is one case).
-It prints a summary and writes eval/results.md. Mode: rules (no LLM key is used).
+It prints a summary and writes the results file. In LLM mode the article cases use the LLM's
+checked answer for each article (or the rules where it failed), exactly like the service does.
 """
+import argparse
 import html
 import json
 import logging
@@ -26,10 +31,13 @@ os.environ["MARKET_NEWS_DB"] = str(Path(tempfile.mkdtemp()) / "eval.db")  # neve
 
 from fastapi.testclient import TestClient  # noqa: E402  (must come after the two lines above)
 
-from app import db  # noqa: E402
-from app.analyzer import analyze_article  # noqa: E402
+from app import db, ingest  # noqa: E402
+from app.events import facts_for  # noqa: E402
 from app.ingest import store_feed_data  # noqa: E402
+from app.llm import describe_mode, llm_settings  # noqa: E402
 from app.main import app  # noqa: E402
+
+KEY_NAMES = ["GEMINI_API_KEY", "OPENAI_API_KEY", "LLM_MODEL"]
 
 logging.getLogger("httpx").setLevel(logging.WARNING)  # hide one log line per request
 
@@ -72,6 +80,35 @@ def compare(problems: list[str], what: str, expected: object, got: object) -> No
         problems.append(f"{what}: expected {expected}, got {got}")
 
 
+def load_env_file(path: Path) -> None:
+    """Copy KEY=value lines from a .env file into the environment (keys already set win).
+    A tiny stand-in for python-dotenv, so no extra dependency is needed. Values are never printed."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip().strip('"').strip("'")
+        if value and key not in os.environ:
+            os.environ[key] = value
+
+
+def choose_mode(mode: str) -> None:
+    """Rules mode: remove any LLM key from this process. LLM mode: read .env, insist on a key."""
+    if mode == "rules":
+        for name in KEY_NAMES:
+            os.environ.pop(name, None)
+        return
+    load_env_file(EVAL_DIR.parent / ".env")
+    if llm_settings() is None:
+        raise SystemExit("LLM mode needs GEMINI_API_KEY or OPENAI_API_KEY (in the environment or .env).")
+    # The service gives the LLM 60 s per ingest. The eval measures how well the LLM reads, so it
+    # waits out free-tier rate limits instead of letting the rules read the rest.
+    ingest.LLM_TIME_BUDGET_SECONDS = 600
+
+
 def check_ingest(feed: dict, expected_rejected: list[str]) -> CaseResult:
     """Store the eval feed (the same code path as POST /ingest) and check the rejected ids."""
     result = CaseResult("ingest", "invalid records are rejected")
@@ -80,11 +117,14 @@ def check_ingest(feed: dict, expected_rejected: list[str]) -> CaseResult:
     return result
 
 
-def check_article_case(case: dict, articles: dict[str, dict], companies: list[dict]) -> CaseResult:
-    """Analyze one stored article on its own and compare companies, sentiment, events and quote."""
+def check_article_case(
+    case: dict, articles: dict[str, dict], companies: list[dict], llm_findings: dict
+) -> CaseResult:
+    """Compare one article's facts (LLM answer or rules, as the service would use) with the case:
+    companies, sentiment, events and quote."""
     result = CaseResult("article", f"{case['article_id']}: {case['name']}", note=case.get("note", ""))
     article = articles[case["article_id"]]
-    findings = {finding.ticker: finding for finding in analyze_article(article, companies)}
+    findings = {finding.ticker: finding for finding in facts_for(article, companies, llm_findings)}
     expected_tickers = sorted(expect["ticker"] for expect in case["expect"])
     compare(result.problems, "companies", expected_tickers, sorted(findings))
 
@@ -139,26 +179,34 @@ def check_chat_case(case: dict, number: int, client: TestClient, latencies: list
     return results
 
 
-def run_all() -> tuple[list[CaseResult], list[float]]:
-    """Run every part in order (chat last, because its delete cases change the data)."""
+def run_all() -> tuple[list[CaseResult], list[float], dict]:
+    """Run every part in order (chat last, because its delete cases change the data).
+    Also returns facts about the run: ingest time and how many articles the LLM read."""
     feed = load_json("eval_feed.json")
     article_file = load_json("article_cases.json")
     client = TestClient(app)
     client.post("/reset")
 
+    started = time.perf_counter()
     results = [check_ingest(feed, article_file["expected_rejected"])]
+    ingest_seconds = time.perf_counter() - started
+    settings = llm_settings()
     with db.open_database() as connection:
         companies = db.load_companies(connection)
         articles = {article["id"]: article for article in db.load_articles(connection)}
+        llm_findings = db.load_llm_findings(connection, settings.model) if settings else {}
+    published = [a for a in articles.values() if a["status"] == "published"]
+    read_by_llm = [a for a in published if (a["id"], a["version"]) in llm_findings]
+    run_info = {"ingest_seconds": ingest_seconds, "published": len(published), "read_by_llm": len(read_by_llm)}
     for case in article_file["article_cases"]:
-        results.append(check_article_case(case, articles, companies))
+        results.append(check_article_case(case, articles, companies, llm_findings))
     for case in article_file["timeline_cases"]:
         results.append(check_timeline_case(case, client))
 
     latencies: list[float] = []
     for number, case in enumerate(load_json("chat_cases.json"), start=1):
         results.extend(check_chat_case(case, number, client, latencies))
-    return results, latencies
+    return results, latencies, run_info
 
 
 def summary_rows(results: list[CaseResult]) -> list[tuple[str, int, int]]:
@@ -170,8 +218,8 @@ def summary_rows(results: list[CaseResult]) -> list[tuple[str, int, int]]:
     return rows
 
 
-def write_results(results: list[CaseResult], latencies: list[float]) -> str:
-    """Write eval/results.md and return its text."""
+def write_results(results: list[CaseResult], latencies: list[float], run_info: dict, mode: str) -> Path:
+    """Write the results file for this mode and return its path."""
     part_titles = {
         "ingest": "Ingest (rejected ids)",
         "article": "Article cases (analyzer, one article at a time)",
@@ -181,11 +229,12 @@ def write_results(results: list[CaseResult], latencies: list[float]) -> str:
     lines = [
         "# Evaluation results",
         "",
-        f"Generated by `python eval/run_eval.py` on {date.today().isoformat()}. "
-        "Mode: **rules** (no LLM key used).",
+        f"Generated by `python eval/run_eval.py --mode {mode}` on {date.today().isoformat()}.",
+        "",
+        f"Mode: **{describe_mode()}**.",
         "",
         "Data: `eval/eval_feed.json`, written by us for this evaluation (made-up companies and "
-        "articles). It is NOT the sample feed, so these cases test the rules on news they were not "
+        "articles). It is NOT the sample feed, so these cases test the service on news it was not "
         "written from. Expected outputs are in `eval/article_cases.json` and `eval/chat_cases.json`.",
         "",
         "## Summary",
@@ -198,14 +247,23 @@ def write_results(results: list[CaseResult], latencies: list[float]) -> str:
     total_passed = sum(result.passed for result in results)
     lines.append(f"| **All** | **{total_passed} / {len(results)}** |")
     average_ms = 1000 * sum(latencies) / len(latencies)
+    lines.append("")
+    if mode == "llm":
+        lines.append(f"Articles read by the LLM: {run_info['read_by_llm']} of {run_info['published']} "
+                     "published (for the others a check or the call failed, so the rules read them).")
     lines += [
+        f"Ingest with analysis: {run_info['ingest_seconds']:.1f} s.",
         "",
-        f"Chat latency (rules mode, in-process, no network): average {average_ms:.1f} ms, "
-        f"slowest {1000 * max(latencies):.1f} ms per message. Cost per message: 0 (no LLM call).",
+        f"Chat latency (in-process, no network): average {average_ms:.1f} ms, slowest "
+        f"{1000 * max(latencies):.1f} ms per message. The chat never calls the LLM, so a chat "
+        "message costs 0 in both modes.",
         "",
         "## Failures",
         "",
     ]
+    if mode == "llm":
+        lines += ["In LLM mode the 'Why' notes are shown only for chat cases: they explain the rules, "
+                  "and the chat uses the rules in both modes.", ""]
     failures = [result for result in results if not result.passed]
     if not failures:
         lines.append("None.")
@@ -213,21 +271,27 @@ def write_results(results: list[CaseResult], latencies: list[float]) -> str:
         lines.append(f"- **{result.part}: {result.name}**")
         for problem in result.problems:
             lines.append(f"  - {problem}")
-        if result.note:
+        if result.note and (mode == "rules" or result.part == "chat"):
             lines.append(f"  - Why: {result.note}")
     lines += ["", "## All cases", "", "| Part | Case | Result |", "|---|---|---|"]
     for result in results:
         name = result.name.replace("|", "\\|")
         lines.append(f"| {result.part} | {name} | {'pass' if result.passed else 'FAIL'} |")
-    text = "\n".join(lines) + "\n"
-    (EVAL_DIR / "results.md").write_text(text, encoding="utf-8")
-    return text
+    results_path = EVAL_DIR / ("results.md" if mode == "rules" else "results_llm.md")
+    results_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return results_path
 
 
 def main() -> None:
-    """Run the evaluation, print the summary and failures, and write eval/results.md."""
-    results, latencies = run_all()
-    write_results(results, latencies)
+    """Run the evaluation in the chosen mode, print the summary and failures, write the results."""
+    sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles cannot print "₹" otherwise
+    parser = argparse.ArgumentParser(description="Run the evaluation set.")
+    parser.add_argument("--mode", choices=["rules", "llm"], default="rules")
+    mode = parser.parse_args().mode
+    choose_mode(mode)
+    print(f"Mode: {describe_mode()}")
+    results, latencies, run_info = run_all()
+    results_path = write_results(results, latencies, run_info, mode)
     for part, passed, total in summary_rows(results):
         print(f"{part:9} {passed:3} / {total}")
     for result in results:
@@ -235,7 +299,7 @@ def main() -> None:
             print(f"FAIL {result.part}: {result.name}")
             for problem in result.problems:
                 print(f"     {problem}")
-    print(f"\nWrote {EVAL_DIR / 'results.md'}")
+    print(f"\nWrote {results_path}")
 
 
 if __name__ == "__main__":
