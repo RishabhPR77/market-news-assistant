@@ -14,7 +14,7 @@ Data: `eval/eval_feed.json`, written by us for this evaluation (made-up companie
 | Chat messages | 36 / 39 |
 | **All** | **60 / 69** |
 
-Chat latency (rules mode, in-process, no network): average 7.4 ms, slowest 10.5 ms per message. Cost per message: 0 (no LLM call).
+Chat latency (rules mode, in-process, no network): average 10.2 ms, slowest 16.0 ms per message. Cost per message: 0 (no LLM call).
 
 ## Failures
 
