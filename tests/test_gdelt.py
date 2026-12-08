@@ -3,6 +3,7 @@
 A saved sample answer (tests/fixtures/gdelt_sample.json: GDELT's real format, with made-up
 companies and sites) stands in for the internet through httpx.MockTransport, so the tests and
 CI never call GDELT. time.sleep only records the waits, so the tests run instantly.
+The sample titles have spaces around punctuation ("5 , 000"), as real GDELT titles do.
 """
 import json
 from pathlib import Path
@@ -15,6 +16,7 @@ import app.main
 from app import gdelt_client
 from app.ingest import IngestResult
 from app.main import app as fastapi_app
+from app.text import find_value
 
 client = TestClient(fastapi_app)
 SAMPLE = (Path(__file__).parent / "fixtures" / "gdelt_sample.json").read_text(encoding="utf-8")
@@ -58,10 +60,10 @@ def ids_of_sample() -> list[str]:
 
 
 def test_result_becomes_a_normal_feed_record() -> None:
-    """The title is headline AND body, the domain is the source, seendate becomes ISO 8601,
-    and the id is "g" + a short hash of the URL (same URL, same id)."""
+    """The title (with its split number joined) is headline AND body, the domain is the source,
+    seendate becomes ISO 8601, and the id is "g" + a short hash of the URL (same URL, same id)."""
     record = gdelt_client.to_article(SAMPLE_RESULTS[0])
-    title = "Bolt Motors recalls 5,000 scooters over battery fault"
+    title = "Bolt Motors recalls 5,000 scooters over battery fault"  # GDELT sent "5 , 000"
     assert {key: value for key, value in record.items() if key != "id"} == {
         "version": 1,
         "status": "published",
@@ -72,6 +74,26 @@ def test_result_becomes_a_normal_feed_record() -> None:
     }
     assert record["id"].startswith("g") and len(record["id"]) == 13
     assert gdelt_client.to_article({"url": SAMPLE_RESULTS[0]["url"]})["id"] == record["id"]
+
+
+@pytest.mark.parametrize("title, joined", [
+    ("Registrations surge 95 . 5 % to 33 , 420 units", "Registrations surge 95.5 % to 33,420 units"),
+    ("A ₹1 , 20 , 000 crore plan", "A ₹1,20,000 crore plan"),  # Indian grouping, in one pass
+    ("Tax collections reach Rs 2 . 16 lakh crore", "Tax collections reach Rs 2.16 lakh crore"),
+    ("Results due on Nov 23 , 2026", "Results due on Nov 23 , 2026"),  # a date stays as it is
+    ("Bolt , Zora shares rise : report", "Bolt , Zora shares rise : report"),  # no numbers
+])
+def test_numbers_split_by_gdelt_are_joined(title: str, joined: str) -> None:
+    """GDELT puts spaces around punctuation, also inside numbers. Only the numbers are joined."""
+    assert gdelt_client.join_split_numbers(title) == joined
+
+
+def test_the_analyzer_reads_the_joined_number() -> None:
+    """Why the join matters: "95 . 5 %" was read as 95 and "33 , 420" as 33. Joined, the
+    percentage is skipped and the value is 33,420."""
+    title = "Registrations surge 95 . 5 % to 33 , 420 units"
+    assert find_value(title) == 95  # what the analyzer read before the fix
+    assert find_value(gdelt_client.join_split_numbers(title)) == 33420
 
 
 def test_one_request_per_company_and_5_seconds_before_each(monkeypatch, sleeps: list[float]) -> None:
@@ -113,7 +135,8 @@ def test_gdelt_that_keeps_failing_gives_502(monkeypatch, sleeps: list[float]) ->
 
 def test_gdelt_ingest_uses_the_normal_validation_storage_and_analyzer(monkeypatch, sleeps: list[float]) -> None:
     """Bad records are rejected, two reports of one recall merge into one event, a title that
-    does not name the company gives it no event, and the quote is the title."""
+    does not name the company gives it no event, and the quote is the title with its number
+    joined (the sample sends "5 , 000" and "₹1 , 200")."""
     fake_gdelt(monkeypatch, [httpx.Response(200, text=SAMPLE)])
     ids = ids_of_sample()
     answer = client.post("/ingest", json={"source": "gdelt", "companies": [BOLT]}).json()
@@ -121,11 +144,15 @@ def test_gdelt_ingest_uses_the_normal_validation_storage_and_analyzer(monkeypatc
     assert client.get("/companies/BOLT/timeline").json()["events"] == [
         {"event_type": "recall", "status": "confirmed", "value": 5000, "date": "2026-12-01",
          "article_ids": [ids[0], ids[1]]},
-        {"event_type": "order_win", "status": "confirmed", "value": 300, "date": "2026-12-03",
+        {"event_type": "order_win", "status": "confirmed", "value": 1200, "date": "2026-12-03",
          "article_ids": [ids[2]]},
     ]
     quotes = [row["quote"] for row in client.get("/companies/BOLT/sentiment").json()["articles"]]
-    assert quotes == [SAMPLE_RESULTS[0]["title"], SAMPLE_RESULTS[1]["title"], SAMPLE_RESULTS[2]["title"]]
+    assert quotes == [
+        "Bolt Motors recalls 5,000 scooters over battery fault",
+        "Bolt Motors recall : 5,000 scooters called back",
+        "Bolt Motors wins ₹1,200 crore order from state transport body",
+    ]
 
 
 @pytest.mark.parametrize("body", [

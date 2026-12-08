@@ -11,6 +11,7 @@ validation, storage and analyzer as feed articles (store_feed_data in app/ingest
 import hashlib
 import json
 import logging
+import re
 import time
 from datetime import datetime, timezone
 
@@ -26,6 +27,14 @@ SECONDS_BETWEEN_REQUESTS = 5  # GDELT's rate limit: at most one request every 5 
 MAX_ATTEMPTS = 3  # per company; we wait 5, 10, then 15 seconds before the attempts
 TIMEOUT_SECONDS = 20
 MAX_RECORDS = 25  # articles per company (GDELT allows up to 250)
+
+# GDELT writes titles with spaces around punctuation, also inside numbers: "33 , 420 Units",
+# "95 . 5 %". Our number rules would read 33 and 95. These patterns find the " , " or " . "
+# between two digits. (?<=\d) means "right after a digit" and (?=...) "right before ...":
+# the digits are not part of the match, so "1 , 20 , 000" is fixed in one pass.
+# After a comma we need 2 or 3 digits, so a date like "Nov 23 , 2026" stays as it is.
+SPLIT_THOUSANDS = re.compile(r"(?<=\d) , (?=\d{2,3}\b)")
+SPLIT_DECIMAL = re.compile(r"(?<=\d) \. (?=\d)")
 
 
 def is_gdelt_request(source: object, companies: object) -> bool:
@@ -78,10 +87,16 @@ def seendate_to_iso(seendate: object) -> str:
     return moment.replace(tzinfo=timezone.utc).isoformat()
 
 
+def join_split_numbers(title: str) -> str:
+    """Undo GDELT's spaces inside numbers: "33 , 420" -> "33,420", "95 . 5 %" -> "95.5 %"."""
+    title = SPLIT_THOUSANDS.sub(",", title)
+    return SPLIT_DECIMAL.sub(".", title)
+
+
 def to_article(result: dict) -> dict:
     """One GDELT result as a record in the feed's article format."""
     url = str(result.get("url") or "")
-    title = str(result.get("title") or "").strip()
+    title = join_split_numbers(str(result.get("title") or "").strip())
     return {
         "id": "g" + hashlib.sha1(url.encode("utf-8")).hexdigest()[:12],  # same URL = same id
         "version": 1,
