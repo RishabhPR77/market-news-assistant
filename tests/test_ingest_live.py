@@ -47,7 +47,7 @@ def dump_database() -> tuple[list[dict], list[dict]]:
 
 
 @pytest.fixture(scope="module")
-def two_ingests(tmp_path_factory) -> dict:
+def two_ingests(tmp_path_factory: pytest.TempPathFactory) -> dict:
     """Start the real feed server, call POST /ingest twice, and record the answers and the
     database after each call. Done once for the whole file, because each ingest is slow."""
     port = free_port()
