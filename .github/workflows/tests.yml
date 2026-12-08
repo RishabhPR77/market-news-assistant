@@ -1,0 +1,25 @@
+# Runs all tests on every push and pull request.
+# No API key is needed: tests/conftest.py removes any LLM key, so every test runs in rules mode
+# (the LLM tests use a fake LLM). The live ingest test starts feed/server.py itself on a free port.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install requirements
+        run: pip install -r requirements.txt
+
+      - name: Run pytest
+        run: python -m pytest
