@@ -29,6 +29,16 @@ from app.text import clean_html, contains_any, find_value, split_sentences
 
 logger = logging.getLogger(__name__)
 
+# A cut word, then at most 2 other words, then a job word: "cut 1,200 jobs", "slash 300 staff",
+# "cutting its workers". The order matters: "workers ... after power was cut" is not layoffs.
+# The two lists in app/rules.py hold plain words, so they can go straight into the regex.
+LAYOFF_CUT_THEN_JOB = re.compile(
+    r"\b(" + "|".join(LAYOFF_CUT_WORDS) + r")"          # a cut word
+    + r"(\s+\S+){0,2}"                                  # 0, 1 or 2 other words ("1,200", "its")
+    + r"\s+(" + "|".join(LAYOFF_JOB_WORDS) + r")\b",    # a job word
+    re.IGNORECASE,
+)
+
 
 @dataclass
 class SentenceFacts:
@@ -170,8 +180,8 @@ def full_names_in(text: str, companies: list[dict]) -> set[str]:
 
 def find_event_type(sentence: str) -> str | None:
     """The first event type (in EVENT_KEYWORDS order) whose keywords appear in the sentence.
-    A cut word plus a job word anywhere in the sentence is also layoffs ("will cut 1,200 jobs")."""
-    if contains_any(sentence, LAYOFF_CUT_WORDS) and contains_any(sentence, LAYOFF_JOB_WORDS):
+    A cut word followed closely by a job word is also layoffs ("will cut 1,200 jobs")."""
+    if LAYOFF_CUT_THEN_JOB.search(sentence):
         return "layoffs"  # layoffs is first in EVENT_KEYWORDS too, so the order rule still holds
     for event_type, keywords in EVENT_KEYWORDS.items():
         if contains_any(sentence, keywords):

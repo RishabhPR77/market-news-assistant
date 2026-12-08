@@ -139,7 +139,7 @@ def test_wording_found_by_the_eval(body: str, event: list) -> None:
 
 @pytest.mark.parametrize("body, event", [
     ("Bolt Motors said the takeover reports are false.", ["acquisition", "denied", None]),
-    ("Bolt Motors called the takeover story fake.", ["acquisition", "denied", None]),
+    ("Bolt Motors called the takeover story fake news.", ["acquisition", "denied", None]),
     ("Bolt Motors said the takeover report is incorrect.", ["acquisition", "denied", None]),
     ("Bolt Motors said the takeover report is not correct.", ["acquisition", "denied", None]),
     ("Bolt Motors denied reports of a takeover.", ["acquisition", "denied", None]),
@@ -148,20 +148,29 @@ def test_wording_found_by_the_eval(body: str, event: list) -> None:
      "incorrect.", ["recall", "confirmed", 21000]),
 ])
 def test_new_denial_words(body: str, event: list) -> None:
-    """false, fake, incorrect, not correct and denied reports make an event denied."""
+    """'are false', 'fake news', 'incorrect', 'not correct' and 'denied reports' make an event denied."""
     finding = facts(body)["BOLT"]
     assert [[e.event_type, e.status, e.value] for e in finding.events] == [event]
 
 
-@pytest.mark.parametrize("body, events", [
-    ("Bolt Motors will cut 1,200 jobs at its main plant.", [["layoffs", "confirmed", 1200]]),
-    ("Bolt Motors is cutting 300 workers.", [["layoffs", "confirmed", 300]]),
-    ("Bolt Motors will slash 450 staff.", [["layoffs", "confirmed", 450]]),
-    ("Bolt Motors cut prices on two models.", []),  # a cut word without a job word
+def test_false_is_a_denial_only_inside_a_denial_phrase() -> None:
+    """The single word 'false' was too broad: false advertising is not a denial."""
+    assert find_status("Acme Foods faces a lawsuit over false advertising claims") == "confirmed"
+    assert find_status("reports of 300 job cuts are false") == "denied"
+
+
+@pytest.mark.parametrize("body, ticker, events", [
+    ("Bolt Motors will cut 1,200 jobs at its main plant.", "BOLT", [["layoffs", "confirmed", 1200]]),
+    ("Bolt Motors is cutting 300 workers.", "BOLT", [["layoffs", "confirmed", 300]]),
+    ("Bolt Motors will slash 450 staff.", "BOLT", [["layoffs", "confirmed", 450]]),
+    ("Bolt Motors cut prices on two models.", "BOLT", []),  # a cut word without a job word
+    # The job word comes BEFORE "cut", so this is a fire, not layoffs.
+    ("A fire at an Acme Foods plant forced workers out after power was cut.", "ACMF",
+     [["fire", "confirmed", None]]),
 ])
-def test_cut_word_with_job_word_is_layoffs(body: str, events: list) -> None:
-    """A cut word and a job word in one sentence are layoffs, even with a number between them."""
-    finding = facts(body)["BOLT"]
+def test_cut_word_then_job_word_is_layoffs(body: str, ticker: str, events: list) -> None:
+    """A cut word followed by a job word, at most 2 words apart, is layoffs ("cut 1,200 jobs")."""
+    finding = facts(body)[ticker]
     assert [[e.event_type, e.status, e.value] for e in finding.events] == events
 
 

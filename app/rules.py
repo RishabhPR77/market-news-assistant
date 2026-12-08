@@ -34,8 +34,8 @@ EVENT_KEYWORDS: dict[str, list[str]] = {
     ],
 }
 
-# Layoffs also match when a sentence has a cut word AND a job word anywhere in it, even with
-# a number in between: "will cut 1,200 jobs", "is cutting 300 workers".
+# Layoffs also match a cut word followed by a job word, with at most 2 words in between:
+# "cut 1,200 jobs", "slash 300 staff", "cutting its workers" (see LAYOFF_CUT_THEN_JOB).
 LAYOFF_CUT_WORDS = ["cut", "cuts", "cutting", "slash"]
 LAYOFF_JOB_WORDS = ["jobs", "staff", "employees", "workers"]
 
@@ -43,7 +43,8 @@ LAYOFF_JOB_WORDS = ["jobs", "staff", "employees", "workers"]
 DENIAL_WORDS = [
     "denied", "denies", "deny", "denying", "baseless", "no truth", "not true", "untrue",
     "refuted", "refutes", "dismissed the report", "no plans to", "ruled out", "rules out",
-    "rule out", "false", "fake", "incorrect", "not correct", "denied reports", "inkar", "inkaar",
+    "rule out", "are false", "is false", "was false", "were false", "false report",
+    "false reports", "fake news", "incorrect", "not correct", "denied reports", "inkar", "inkaar",
 ]
 RUMOUR_WORDS = [
     "in talks", "people familiar", "familiar with the matter", "sources said",
