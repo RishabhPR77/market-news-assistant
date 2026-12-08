@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app import db
+from app.events import rebuild_events
 from app.feed_client import (
     fetch_all_articles,
     fetch_companies,
@@ -125,13 +126,14 @@ def clean_companies(raw_companies: list) -> list[dict]:
 
 
 def store_feed_data(raw_companies: list, raw_records: list) -> IngestResult:
-    """Validate the raw feed data and write it to the database in one transaction."""
+    """Validate the raw feed data, write it, and rebuild the events, all in one transaction."""
     valid_records, rejected_ids = split_valid_and_rejected(raw_records)
     latest = pick_latest_versions(valid_records)
     article_rows = [to_article_row(record) for record in latest.values()]
     with db.open_database() as connection:
         db.save_companies(connection, clean_companies(raw_companies))
         db.save_articles(connection, article_rows)
+        rebuild_events(connection)
     return IngestResult(stored=len(article_rows), rejected=rejected_ids)
 
 

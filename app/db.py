@@ -30,6 +30,27 @@ CREATE_TABLES = [
         published_at TEXT NOT NULL     -- ISO 8601 text, as the feed sent it
     )
     """,
+    # The two tables below are rebuilt from scratch after every ingest (see app/events.py).
+    """
+    CREATE TABLE IF NOT EXISTS events (
+        ticker      TEXT NOT NULL,
+        event_type  TEXT NOT NULL,
+        status      TEXT NOT NULL,
+        value       NUMERIC,           -- NUMERIC keeps 21000 an integer and 1.5 a decimal
+        date        TEXT NOT NULL,     -- "YYYY-MM-DD"
+        article_ids TEXT NOT NULL      -- JSON list of article ids
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS article_sentiments (
+        ticker       TEXT NOT NULL,
+        article_id   TEXT NOT NULL,
+        sentiment    TEXT NOT NULL,
+        quote        TEXT NOT NULL,
+        published_at TEXT NOT NULL,    -- only used to list the articles in date order
+        PRIMARY KEY (ticker, article_id)
+    )
+    """,
 ]
 
 
@@ -55,8 +76,8 @@ def open_database() -> Iterator[sqlite3.Connection]:
 
 def delete_everything(connection: sqlite3.Connection) -> None:
     """Remove all stored data (used by POST /reset)."""
-    connection.execute("DELETE FROM articles")
-    connection.execute("DELETE FROM companies")
+    for table in ["articles", "companies", "events", "article_sentiments"]:
+        connection.execute(f"DELETE FROM {table}")  # table names are fixed above, not user input
 
 
 def save_companies(connection: sqlite3.Connection, companies: list[dict]) -> None:
@@ -104,4 +125,52 @@ def load_companies(connection: sqlite3.Connection) -> list[dict]:
 def load_articles(connection: sqlite3.Connection) -> list[dict]:
     """All stored articles (published and withdrawn), sorted by id."""
     rows = connection.execute("SELECT * FROM articles ORDER BY id")
+    return [dict(row) for row in rows]
+
+
+def find_ticker(connection: sqlite3.Connection, ticker: str) -> str | None:
+    """The stored ticker that matches, ignoring case ("kovm" finds "KOVM"), or None if unknown."""
+    row = connection.execute(
+        "SELECT ticker FROM companies WHERE ticker = ? COLLATE NOCASE", (ticker.strip(),)
+    ).fetchone()
+    return row["ticker"] if row else None
+
+
+def replace_events_and_sentiments(
+    connection: sqlite3.Connection, events: list[dict], sentiments: list[dict]
+) -> None:
+    """Throw away all events and sentiment rows and store the freshly built ones."""
+    connection.execute("DELETE FROM events")
+    connection.execute("DELETE FROM article_sentiments")
+    for event in events:
+        connection.execute(
+            "INSERT INTO events (ticker, event_type, status, value, date, article_ids) "
+            "VALUES (:ticker, :event_type, :status, :value, :date, :article_ids)",
+            {**event, "article_ids": json.dumps(event["article_ids"])},
+        )
+    for row in sentiments:
+        connection.execute(
+            "INSERT INTO article_sentiments (ticker, article_id, sentiment, quote, published_at) "
+            "VALUES (:ticker, :article_id, :sentiment, :quote, :published_at)",
+            row,
+        )
+
+
+def load_events(connection: sqlite3.Connection, ticker: str) -> list[dict]:
+    """One company's events in date order, shaped like the timeline contract."""
+    rows = connection.execute(
+        "SELECT event_type, status, value, date, article_ids FROM events "
+        "WHERE ticker = ? ORDER BY date, event_type",
+        (ticker,),
+    )
+    return [{**dict(row), "article_ids": json.loads(row["article_ids"])} for row in rows]
+
+
+def load_sentiments(connection: sqlite3.Connection, ticker: str) -> list[dict]:
+    """One company's per-article sentiment in date order, shaped like the sentiment contract."""
+    rows = connection.execute(
+        "SELECT article_id, sentiment, quote FROM article_sentiments "
+        "WHERE ticker = ? ORDER BY published_at, article_id",
+        (ticker,),
+    )
     return [dict(row) for row in rows]

@@ -1,7 +1,7 @@
 """The FastAPI app: the five HTTP endpoints from API_CONTRACT.md.
 
-Phase 2: /reset and /ingest are real. Timeline, sentiment and chat still return
-placeholder data in the exact contract shape; later phases fill them in.
+Phase 4: /reset, /ingest, timeline and sentiment are real. Chat still returns
+placeholder data in the exact contract shape until Phase 5.
 
 Run locally with:  uvicorn app.main:app --port 8000
 """
@@ -49,14 +49,20 @@ def ingest(request: IngestRequest) -> IngestResponse:
 
 @app.get("/companies/{ticker}/timeline")
 def timeline(ticker: str) -> TimelineResponse:
-    """Return the events for one company. Placeholder until Phase 4: no events yet."""
-    return TimelineResponse(ticker=ticker, events=[])
+    """Return one company's events. An unknown ticker gets an empty list, not an error."""
+    with db.open_database() as connection:
+        known_ticker = db.find_ticker(connection, ticker)
+        events = db.load_events(connection, known_ticker) if known_ticker else []
+    return TimelineResponse(ticker=known_ticker or ticker, events=events)
 
 
 @app.get("/companies/{ticker}/sentiment")
 def sentiment(ticker: str) -> SentimentResponse:
-    """Return per-article sentiment for one company. Placeholder until Phase 4: no articles yet."""
-    return SentimentResponse(ticker=ticker, articles=[])
+    """Return one company's per-article sentiment. An unknown ticker gets an empty list."""
+    with db.open_database() as connection:
+        known_ticker = db.find_ticker(connection, ticker)
+        articles = db.load_sentiments(connection, known_ticker) if known_ticker else []
+    return SentimentResponse(ticker=known_ticker or ticker, articles=articles)
 
 
 @app.post("/chat")
